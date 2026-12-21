@@ -1,0 +1,136 @@
+jest.doMock('jspdf', () => ({ jsPDF: jest.fn() }));
+
+const { jsPDF } = require('jspdf');
+const {
+  downloadPaymentReceiptPdf,
+  downloadProgressReportPdf,
+  downloadWeeklySchedulePdf,
+} = require('./pdfDocuments');
+
+beforeEach(() => {
+  jsPDF.mockReset();
+  jsPDF.mockImplementation(function mockPdfDocument() {
+    let pageCount = 1;
+    Object.assign(this, {
+      setProperties: jest.fn(),
+      addImage: jest.fn(),
+      addPage: jest.fn(() => {
+        pageCount += 1;
+      }),
+      getNumberOfPages: jest.fn(() => pageCount),
+      setPage: jest.fn(),
+      setFont: jest.fn(),
+      setFontSize: jest.fn(),
+      setTextColor: jest.fn(),
+      setFillColor: jest.fn(),
+      setDrawColor: jest.fn(),
+      setLineWidth: jest.fn(),
+      roundedRect: jest.fn(),
+      line: jest.fn(),
+      splitTextToSize: jest.fn((text) => [String(text)]),
+      text: jest.fn(),
+      save: jest.fn(),
+    });
+  });
+  global.Image = class {
+    set src(value) {
+      this.source = value;
+      this.onload();
+    }
+  };
+});
+
+test('builds a KES payment receipt with the provided client comment', async () => {
+  await downloadPaymentReceiptPdf({
+    payment: {
+      id: 'payment-2026-10-20',
+      amount: '10115',
+      datePaid: '2026-10-20',
+      paymentMethod: 'M-Pesa',
+    },
+    clientName: 'Jamie Park',
+    remainingBalance: 0,
+    comment: 'Thank you, Jamie.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  expect(doc.addImage).toHaveBeenCalledTimes(2);
+  expect(doc.splitTextToSize.mock.calls.some(([text]) =>
+    text === 'KENYAN SHILLINGS TEN THOUSAND ONE HUNDRED FIFTEEN ONLY'
+  )).toBe(true);
+  expect(doc.save).toHaveBeenCalledWith('payment-receipt-jamie-park-2026-10-20.pdf');
+});
+
+test('builds a client progress report PDF with its report period', async () => {
+  await downloadProgressReportPdf({
+    clientName: 'Jamie Park',
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    trainingFocus: 'Core strength',
+    sessionsCompleted: 3,
+    areasOfGrowth: 'Endurance',
+    skillsAndMovementQuality: 'Improved movement control.',
+    recommendations: 'Progressively increase repetitions.',
+    attendanceRate: 75,
+    comment: 'Keep up the good work.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  const summarySplitIndex = doc.splitTextToSize.mock.calls.findIndex(([text]) =>
+    String(text).startsWith('During this period')
+  );
+  const summarySplitOrder = doc.splitTextToSize.mock.invocationCallOrder[summarySplitIndex];
+  const fontSizeCallsBeforeSummary = doc.setFontSize.mock.calls.filter((_, index) =>
+    doc.setFontSize.mock.invocationCallOrder[index] < summarySplitOrder
+  );
+
+  expect(doc.addImage).toHaveBeenCalledTimes(2);
+  expect(fontSizeCallsBeforeSummary[fontSizeCallsBeforeSummary.length - 1][0]).toBe(9.5);
+  expect(doc.text).toHaveBeenCalledWith(
+    'RECOMMENDATIONS FOR NEXT PHASE',
+    18,
+    expect.any(Number)
+  );
+  expect(doc.save).toHaveBeenCalledWith('progress-report-jamie-park-2026-10-01-to-2026-10-31.pdf');
+});
+
+test('builds a weekly schedule PDF from the selected client routines', async () => {
+  const routines = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'].map((dayOfWeek) => ({
+    title: `${dayOfWeek} strength`,
+    dayOfWeek,
+    exercises: Array.from({ length: 6 }, (_, index) => ({
+      name: index === 0 ? 'Push-ups' : `Exercise ${index + 1}`,
+      sets: '3',
+      reps: '10',
+      section: 'main',
+      usesResistanceBand: index === 0,
+      resistanceBandColor: index === 0 ? 'Blue' : '',
+    })),
+  }));
+  await downloadWeeklySchedulePdf({
+    clientName: 'Jamie Park',
+    weekStart: '2026-10-26',
+    routines,
+    comment: 'Rest well between sessions.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  expect(doc.getNumberOfPages()).toBe(2);
+  expect(doc.addImage).toHaveBeenCalledTimes(2);
+  expect(doc.addPage).toHaveBeenCalledTimes(1);
+  expect(doc.setPage).toHaveBeenCalledTimes(2);
+  expect(doc.text).toHaveBeenCalledWith('MONDAY', 22, expect.any(Number));
+  expect(doc.text).toHaveBeenCalledWith('26 Oct', 188, expect.any(Number), { align: 'right' });
+  expect(doc.text).toHaveBeenCalledWith('Main routine', 22, expect.any(Number));
+  expect(doc.text.mock.calls.some(([text]) => String(text).includes('Blue resistance band')))
+    .toBe(true);
+  expect(doc.text.mock.calls.some(([text]) => String(text).includes('Rest and recovery')))
+    .toBe(true);
+  expect(doc.text.mock.calls.some(([text]) => String(text).includes('GERMAIN NGARE')))
+    .toBe(false);
+  expect(doc.text.mock.calls.some(([text]) => String(text).includes("COACH'S NOTE")))
+    .toBe(true);
+  expect(doc.text).toHaveBeenCalledWith('Page 1 of 2', 192, 287, { align: 'right' });
+  expect(doc.text).toHaveBeenCalledWith('Page 2 of 2', 192, 287, { align: 'right' });
+  expect(doc.save).toHaveBeenCalledWith('weekly-schedule-jamie-park-2026-10-26.pdf');
+});

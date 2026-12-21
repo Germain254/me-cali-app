@@ -1,0 +1,230 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import Routines from './Routines';
+import { downloadWeeklySchedulePdf } from './pdfDocuments';
+
+jest.mock('./pdfDocuments', () => ({
+  downloadWeeklySchedulePdf: jest.fn().mockResolvedValue(undefined),
+}));
+
+beforeEach(() => {
+  localStorage.clear();
+  downloadWeeklySchedulePdf.mockClear();
+  localStorage.setItem(
+    'calisthenics-client-records',
+    JSON.stringify([
+      { id: 'client-active', name: 'Jordan Lee', status: 'Active' },
+      { id: 'client-inactive', name: 'Morgan Reed', status: 'Inactive' },
+    ])
+  );
+  localStorage.setItem(
+    'calisthenics-exercises',
+    JSON.stringify([
+      { id: 'push-ups', name: 'Push-ups', videoId: 'video-pushups' },
+      { id: 'squats', name: 'Squats', videoId: '' },
+    ])
+  );
+  localStorage.setItem(
+    'calisthenics-video-library',
+    JSON.stringify([
+      {
+        id: 'video-pushups',
+        title: 'Push-up tutorial',
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+        videoId: 'dQw4w9WgXcQ',
+      },
+    ])
+  );
+});
+
+test('creates a client routine and warns when selected exercises have no video', () => {
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Week starting (Monday)'), {
+    target: { value: '2026-10-28' },
+  });
+  expect(screen.getByLabelText('Week starting (Monday)')).toHaveValue('2026-10-26');
+  fireEvent.change(screen.getByLabelText('Training day'), { target: { value: 'Tuesday' } });
+  fireEvent.change(screen.getByLabelText('Routine name'), {
+    target: { value: 'Full body basics' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Push-ups — Main routine' }));
+  fireEvent.click(screen.getByLabelText('Use resistance band — Push-ups — Main routine'));
+  fireEvent.change(screen.getByLabelText('Resistance band color — Push-ups — Main routine'), {
+    target: { value: 'Blue' },
+  });
+  fireEvent.change(screen.getByLabelText('Weight — Push-ups — Main routine'), {
+    target: { value: '20' },
+  });
+  fireEvent.change(screen.getByLabelText('Weight unit — Push-ups — Main routine'), {
+    target: { value: 'lb' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Squats — Warm-up' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Push-ups — Stretches' }));
+
+  expect(screen.getByRole('status')).toHaveTextContent('Video not recorded or posted yet');
+  expect(screen.getByRole('status')).toHaveTextContent('Squats');
+  expect(screen.queryByRole('option', { name: 'Morgan Reed' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save routine' }));
+  const table = screen.getByRole('table');
+  expect(within(table).getByText('Full body basics')).toBeInTheDocument();
+  expect(within(table).getByText('Jordan Lee')).toBeInTheDocument();
+  expect(within(table).getByText('Video not linked')).toBeInTheDocument();
+  expect(within(table).getByText(/26\/10\/2026 · Tuesday/)).toBeInTheDocument();
+  expect(within(table).getByText(/20 lb/)).toBeInTheDocument();
+  expect(within(table).getByText(/Blue resistance band/)).toBeInTheDocument();
+  expect(within(table).getAllByRole('link', { name: 'Watch video' })).toHaveLength(2);
+  within(table).getAllByRole('link', { name: 'Watch video' }).forEach((link) => {
+    expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  });
+
+  const [routine] = JSON.parse(localStorage.getItem('calisthenics-routines'));
+  expect(routine.exercises).toHaveLength(3);
+  expect(routine.exercises.find((exercise) => exercise.exerciseId === 'push-ups')).toMatchObject({
+    name: 'Push-ups',
+    videoId: 'dQw4w9WgXcQ',
+    section: 'main',
+    sets: '3',
+    reps: '10',
+    weight: '20',
+    weightUnit: 'lb',
+    usesResistanceBand: true,
+    resistanceBandColor: 'Blue',
+  });
+  expect(routine.exercises.find((exercise) => exercise.section === 'stretches').section)
+    .toBe('stretches');
+  expect(routine.weekStart).toBe('2026-10-26');
+  expect(routine.dayOfWeek).toBe('Tuesday');
+  fireEvent.click(within(table).getByRole('button', { name: 'Edit' }));
+  expect(screen.getByLabelText('Use resistance band — Push-ups — Main routine')).toBeChecked();
+  expect(screen.getByLabelText('Resistance band color — Push-ups — Main routine')).toHaveValue('Blue');
+});
+
+test('searches, edits, and deletes routines', () => {
+  localStorage.setItem(
+    'calisthenics-routines',
+    JSON.stringify([
+      {
+        id: 'routine-1',
+        clientId: 'client-active',
+        clientName: 'Jordan Lee',
+        title: 'Upper body',
+        exercises: [
+          {
+            exerciseId: 'push-ups',
+            name: 'Push-ups',
+            videoId: 'dQw4w9WgXcQ',
+            sets: '3',
+            reps: '10',
+          },
+        ],
+      },
+    ])
+  );
+  render(<Routines />);
+
+  fireEvent.change(screen.getByLabelText('Search routines'), {
+    target: { value: 'Jordan' },
+  });
+  expect(screen.getByRole('table')).toHaveTextContent('Upper body');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByLabelText('Routine name'), {
+    target: { value: 'Strength plan' },
+  });
+  fireEvent.change(screen.getByLabelText('Training day'), { target: { value: 'Monday' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update routine' }));
+  expect(screen.getByRole('table')).toHaveTextContent('Strength plan');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(screen.getByText('No routines created yet')).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('calisthenics-routines'))).toHaveLength(0);
+});
+
+test('prevents assigning two routines to the same client on one day of a week', () => {
+  localStorage.setItem(
+    'calisthenics-routines',
+    JSON.stringify([
+      {
+        id: 'monday-routine',
+        clientId: 'client-active',
+        clientName: 'Jordan Lee',
+        title: 'Monday plan',
+        weekStart: '2026-10-26',
+        dayOfWeek: 'Monday',
+        exercises: [],
+      },
+    ])
+  );
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Week starting (Monday)'), {
+    target: { value: '2026-10-26' },
+  });
+
+  expect(screen.getByRole('option', { name: 'Monday — already assigned' })).toBeDisabled();
+  expect(screen.getByText('1 of 7 routines already assigned for this client that week.'))
+    .toBeInTheDocument();
+});
+
+test('limits each client to one routine per day and seven routines per week', () => {
+  localStorage.setItem(
+    'calisthenics-routines',
+    JSON.stringify(
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        .map((dayOfWeek, index) => ({
+          id: `routine-${index}`,
+          clientId: 'client-active',
+          clientName: 'Jordan Lee',
+          title: `${dayOfWeek} plan`,
+          weekStart: '2026-10-26',
+          dayOfWeek,
+          exercises: [],
+        }))
+    )
+  );
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Week starting (Monday)'), {
+    target: { value: '2026-10-26' },
+  });
+
+  expect(screen.getByText('7 of 7 routines already assigned for this client that week. All days are filled for this client.'))
+    .toBeInTheDocument();
+  ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach((day) => {
+    expect(screen.getByRole('option', { name: `${day} — already assigned` })).toBeDisabled();
+  });
+});
+
+test('lets the trainer edit a note before downloading a client weekly schedule PDF', async () => {
+  const routine = {
+    id: 'monday-routine',
+    clientId: 'client-active',
+    clientName: 'Jordan Lee',
+    title: 'Monday strength',
+    weekStart: '2026-10-26',
+    dayOfWeek: 'Monday',
+    exercises: [{ name: 'Push-ups', section: 'main', sets: '3', reps: '10' }],
+  };
+  localStorage.setItem('calisthenics-routines', JSON.stringify([routine]));
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download weekly PDF' }));
+  fireEvent.change(screen.getByLabelText('Comment for client'), {
+    target: { value: 'Rest well between sessions.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+  await waitFor(() => expect(downloadWeeklySchedulePdf).toHaveBeenCalledWith({
+    clientName: 'Jordan Lee',
+    weekStart: '2026-10-26',
+    routines: [routine],
+    comment: 'Rest well between sessions.',
+  }));
+});

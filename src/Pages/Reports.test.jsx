@@ -1,0 +1,169 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import Reports from './Reports';
+import { downloadProgressReportPdf } from './pdfDocuments';
+
+jest.mock('./pdfDocuments', () => ({
+  downloadProgressReportPdf: jest.fn().mockResolvedValue(undefined),
+}));
+
+const localDateValue = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const saveSampleData = () => {
+  const today = new Date();
+  const currentMonth = localDateValue(today).slice(0, 7);
+  localStorage.setItem('calisthenics-client-records', JSON.stringify([
+    {
+      id: 'client-1',
+      name: 'Jamie Park',
+      phone: '555-0100',
+      dateJoined: '2026-01-15',
+      monthlyFee: '100',
+      status: 'Active',
+    },
+    {
+      id: 'client-2',
+      name: 'Alex Kim',
+      phone: '',
+      dateJoined: '2026-02-01',
+      monthlyFee: '80',
+      status: 'Active',
+    },
+  ]));
+  localStorage.setItem('calisthenics-payment-records', JSON.stringify([
+    {
+      id: 'payment-1',
+      clientId: 'client-1',
+      clientName: 'Jamie Park',
+      amount: '40',
+      datePaid: `${currentMonth}-10`,
+    },
+  ]));
+  localStorage.setItem('calisthenics-attendance-records', JSON.stringify([
+    ...[1, 2, 3].map((daysAgo, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo);
+      return {
+        id: `attendance-present-${index}`,
+        clientName: 'Jamie Park',
+        date: localDateValue(date),
+        status: 'Present',
+        notes: '',
+      };
+    }),
+    {
+      id: 'attendance-absent',
+      clientName: 'Jamie Park',
+      date: localDateValue(today),
+      status: 'Absent',
+      notes: 'Missed training',
+    },
+  ]));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  downloadProgressReportPdf.mockClear();
+  saveSampleData();
+});
+
+test('generates an editable payment report for a selected month and prints the edited draft', () => {
+  const printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Billing month'), {
+    target: { value: localDateValue(new Date()).slice(0, 7) },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+
+  const editor = screen.getByLabelText('Editable report content');
+  expect(editor.value).toContain('Outstanding balance: 140');
+  expect(editor.value).toContain('Jamie Park | Part-paid | Fee: 100 | Paid: 40 | Balance: 60');
+  expect(editor.value).toContain('Alex Kim | Pending | Fee: 80 | Paid: 0 | Balance: 80');
+
+  fireEvent.change(editor, { target: { value: `${editor.value}\nApproved by: Trainer` } });
+  fireEvent.click(screen.getByRole('button', { name: 'Print report' }));
+
+  expect(screen.getByLabelText('Editable report content').value).toContain('Approved by: Trainer');
+  expect(printSpy).toHaveBeenCalledTimes(1);
+  printSpy.mockRestore();
+});
+
+test('generates a progress report for the chosen date range and client', () => {
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'progress' } });
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-1' } });
+  fireEvent.change(screen.getByLabelText('Start date'), {
+    target: { value: localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 7)) },
+  });
+  fireEvent.change(screen.getByLabelText('End date'), {
+    target: { value: localDateValue(new Date()) },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+
+  expect(screen.getByLabelText('Editable report content').value)
+    .toContain('Jamie Park | 75% attendance | 3 of 4 sessions attended | 4 records');
+  expect(screen.getByLabelText('Editable report content').value).not.toContain('Alex Kim');
+});
+
+test('creates a branded progress PDF from selected client data and editable notes', async () => {
+  const endDate = localDateValue(new Date());
+  const startDate = localDateValue(
+    new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 7)
+  );
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'progress' } });
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-1' } });
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: startDate } });
+  fireEvent.change(screen.getByLabelText('End date'), { target: { value: endDate } });
+  fireEvent.change(screen.getByLabelText('Training focus'), {
+    target: { value: 'Core strength and mobility' },
+  });
+  fireEvent.change(screen.getByLabelText('Areas of growth'), {
+    target: { value: 'Muscular endurance' },
+  });
+  fireEvent.change(screen.getByLabelText('Skills & movement quality'), {
+    target: { value: 'Improved control during pushing movements.' },
+  });
+  fireEvent.change(screen.getByLabelText('Recommendations for next phase'), {
+    target: { value: 'Progressively increase repetitions.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Download branded client PDF' }));
+  fireEvent.change(screen.getByLabelText('Comment for client'), {
+    target: { value: 'Keep up the consistent work.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+  await waitFor(() => expect(downloadProgressReportPdf).toHaveBeenCalledWith({
+    clientName: 'Jamie Park',
+    startDate,
+    endDate,
+    trainingFocus: 'Core strength and mobility',
+    sessionsCompleted: 3,
+    areasOfGrowth: 'Muscular endurance',
+    skillsAndMovementQuality: 'Improved control during pushing movements.',
+    recommendations: 'Progressively increase repetitions.',
+    attendanceRate: 75,
+    comment: 'Keep up the consistent work.',
+  }));
+});
+
+test('validates an inverted report date range', () => {
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'attendance' } });
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-10-25' } });
+  fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2026-10-01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'The start date must be on or before the end date.'
+  );
+  expect(screen.queryByLabelText('Editable report content')).not.toBeInTheDocument();
+});
