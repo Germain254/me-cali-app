@@ -12,7 +12,6 @@ function App() {
       <header className="App-header">
         <Router>
           <Routes>
-            <Route path="/Trainer/signin" element={<Signin />} />
             <Route path="/" element={<Signin />} />
             <Route path="/Trainer/signup" element={<Signup />} />
             <Route path="/client/*" element={<Navigate to="/" replace />} />
