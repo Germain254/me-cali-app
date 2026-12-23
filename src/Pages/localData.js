@@ -23,7 +23,10 @@ export const saveAppData = (key, value) => {
 
 export const saveAppDataBatch = (entries) => {
   for (const [key, value] of Object.entries(entries)) {
-    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem(
+      key,
+      key === 'calisthenics-app-theme' ? value : JSON.stringify(value)
+    );
   }
 };
 

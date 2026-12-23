@@ -178,25 +178,35 @@ const getRoutineDate = (routine) => {
 const getDashboardOverview = (data, today) => {
   const currentMonth = today.slice(0, 7);
   const activeClients = data.clients.filter((client) => (client.status || 'Active') === 'Active');
+  const paymentsByClient = new Map();
+  data.payments.forEach((payment) => {
+    if (payment.datePaid?.slice(0, 7) !== currentMonth) return;
+    const key = payment.clientId
+      ? `id:${payment.clientId}`
+      : `name:${payment.clientName?.toLocaleLowerCase()}`;
+    paymentsByClient.set(key, (paymentsByClient.get(key) || 0) + (Number(payment.amount) || 0));
+  });
   const paymentBalances = activeClients
     .map((client) => {
       const monthlyFee = Number(client.monthlyFee) || 0;
       if (monthlyFee <= 0) return null;
-      const paid = data.payments
-        .filter((payment) => {
-          if (payment.datePaid.slice(0, 7) !== currentMonth) return false;
-          if (payment.clientId) return payment.clientId === client.id;
-          return payment.clientName.toLocaleLowerCase() === client.name.toLocaleLowerCase();
-        })
-        .reduce((total, payment) => total + (Number(payment.amount) || 0), 0);
+      const paid = paymentsByClient.get(`id:${client.id}`)
+        ?? paymentsByClient.get(`name:${client.name.toLocaleLowerCase()}`)
+        ?? 0;
       return { client, balance: Math.max(monthlyFee - paid, 0), paid, monthlyFee };
     })
     .filter(Boolean);
 
+  const attendanceByClient = new Map();
+  data.attendance.forEach((record) => {
+    const key = record.clientName.toLocaleLowerCase();
+    const records = attendanceByClient.get(key) || [];
+    records.push(record);
+    attendanceByClient.set(key, records);
+  });
   const motivationClients = activeClients
     .map((client) => {
-      const recentRecords = data.attendance
-        .filter((record) => record.clientName.toLocaleLowerCase() === client.name.toLocaleLowerCase())
+      const recentRecords = (attendanceByClient.get(client.name.toLocaleLowerCase()) || [])
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, RECENT_RECORD_LIMIT)
         .filter((record) => record.status !== 'Excused');
@@ -208,12 +218,16 @@ const getDashboardOverview = (data, today) => {
     .filter(Boolean)
     .sort((a, b) => a.rate - b.rate);
 
+  const exercisesById = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+  const videoIds = new Set(
+    data.videos.filter((video) => video.videoId).map((video) => video.id)
+  );
   const missingVideoRoutines = data.routines.filter((routine) =>
     routine.exercises.some((routineExercise) => {
-      const exercise = data.exercises.find((item) => item.id === routineExercise.exerciseId);
+      const exercise = exercisesById.get(routineExercise.exerciseId);
       if (!exercise) return !routineExercise.videoId;
       if (!exercise.videoId) return true;
-      return !data.videos.some((video) => video.id === exercise.videoId && video.videoId);
+      return !videoIds.has(exercise.videoId);
     })
   );
 

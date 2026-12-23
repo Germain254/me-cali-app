@@ -45,9 +45,9 @@ const getInitialProgressData = () => {
   };
 };
 
-const getClientProgress = (client, attendance) => {
-  const recentRecords = attendance
-    .filter((record) => record.clientName.toLocaleLowerCase() === client.name.toLocaleLowerCase())
+const getClientProgress = (client, attendanceByClient) => {
+  const recentRecords = (attendanceByClient.get(client.name.toLocaleLowerCase()) || [])
+    .slice()
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, RECENT_RECORD_LIMIT);
   const trackableRecords = recentRecords.filter((record) => record.status !== 'Excused');
@@ -75,9 +75,18 @@ const Progress = () => {
   const [statusFilter, setStatusFilter] = useState('all');
 
   const allClientProgress = useMemo(
-    () => initialData.clients.map((client) =>
-      getClientProgress(client, initialData.attendance)
-    ),
+    () => {
+      const attendanceByClient = new Map();
+      initialData.attendance.forEach((record) => {
+        const key = record.clientName.toLocaleLowerCase();
+        const records = attendanceByClient.get(key) || [];
+        records.push(record);
+        attendanceByClient.set(key, records);
+      });
+      return initialData.clients.map((client) =>
+        getClientProgress(client, attendanceByClient)
+      );
+    },
     [initialData]
   );
   const clientProgress = useMemo(() => {
