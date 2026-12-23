@@ -20,6 +20,25 @@ test('shows only the video and exercise tabs and plays a selected video', () => 
   );
 });
 
+test('shows and prevents a duplicate exercise name', () => {
+  localStorage.setItem(
+    'calisthenics-exercises',
+    JSON.stringify([{ id: 'push-ups', name: 'Push-ups', videoId: '' }])
+  );
+  render(<Vlibrary />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /add exercise/i }));
+  fireEvent.change(screen.getByLabelText('Exercise name'), {
+    target: { value: '  push-ups  ' },
+  });
+
+  expect(screen.getByRole('status')).toHaveTextContent('already in the exercise library');
+  fireEvent.click(screen.getByRole('button', { name: 'Save exercise' }));
+
+  expect(JSON.parse(localStorage.getItem('calisthenics-exercises'))).toHaveLength(1);
+  expect(screen.getByRole('alert')).toHaveTextContent('already in the exercise library');
+});
+
 test('adds an exercise and its video together to the exercise and video libraries', () => {
   render(<Vlibrary />);
 
