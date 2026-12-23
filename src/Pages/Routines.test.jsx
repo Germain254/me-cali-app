@@ -49,7 +49,7 @@ test('creates a client routine and warns when selected exercises have no video',
   fireEvent.change(screen.getByLabelText('Routine name'), {
     target: { value: 'Full body basics' },
   });
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Push-ups — Main routine' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Push-ups to Main routine' }));
   fireEvent.click(screen.getByLabelText('Use resistance band — Push-ups — Main routine'));
   fireEvent.change(screen.getByLabelText('Resistance band color — Push-ups — Main routine'), {
     target: { value: 'Blue' },
@@ -60,8 +60,8 @@ test('creates a client routine and warns when selected exercises have no video',
   fireEvent.change(screen.getByLabelText('Weight unit — Push-ups — Main routine'), {
     target: { value: 'lb' },
   });
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Squats — Warm-up' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Push-ups — Stretches' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Squats to Warm-up' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Push-ups to Stretches' }));
 
   expect(screen.getByRole('status')).toHaveTextContent('Video not recorded or posted yet');
   expect(screen.getByRole('status')).toHaveTextContent('Squats');
@@ -100,6 +100,33 @@ test('creates a client routine and warns when selected exercises have no video',
   fireEvent.click(within(table).getByRole('button', { name: 'Edit' }));
   expect(screen.getByLabelText('Use resistance band — Push-ups — Main routine')).toBeChecked();
   expect(screen.getByLabelText('Resistance band color — Push-ups — Main routine')).toHaveValue('Blue');
+});
+
+test('searches the exercise library and adds matching exercises to a routine section', () => {
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  const mainRoutineSection = screen.getByRole('group', { name: 'Main routine' });
+  fireEvent.change(screen.getByLabelText('Search Main routine exercises'), {
+    target: { value: 'squat' },
+  });
+
+  expect(screen.getByRole('button', { name: 'Add Squats to Main routine' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add Push-ups to Main routine' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Squats to Main routine' }));
+
+  expect(within(mainRoutineSection).getByRole('heading', { name: 'Selected exercises (1)' }))
+    .toBeInTheDocument();
+  expect(screen.getByLabelText('Sets — Squats — Main routine')).toHaveValue(3);
+
+  fireEvent.change(screen.getByLabelText('Search Main routine exercises'), {
+    target: { value: 'no match' },
+  });
+  expect(within(mainRoutineSection).getByText('Squats')).toBeInTheDocument();
+  expect(within(mainRoutineSection).getByText('No matching exercises found.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Squats from Main routine' }));
+  expect(within(mainRoutineSection).getByRole('heading', { name: 'Selected exercises (0)' }))
+    .toBeInTheDocument();
 });
 
 test('searches, edits, and deletes routines', () => {

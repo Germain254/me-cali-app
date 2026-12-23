@@ -1142,6 +1142,36 @@ p{
   gap: 10px;
 }
 
+.routine-exercise-search {
+  display: grid;
+  gap: 8px;
+  color: #dce8df;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.routine-exercise-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #365343;
+  border-radius: 8px;
+  outline: none;
+  background: #10251a;
+  color: #eff8f1;
+  font: inherit;
+  font-size: 14px;
+}
+
+.routine-exercise-search input:focus {
+  border-color: #58d99b;
+  box-shadow: 0 0 0 3px rgba(88, 217, 155, 0.12);
+}
+
+.routine-exercise-search input::placeholder {
+  color: #84998b;
+}
+
 .routine-exercise-option {
   padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -1149,44 +1179,68 @@ p{
   background: rgba(5, 18, 12, 0.35);
 }
 
-.routine-exercise-choice {
-  display: flex !important;
-  align-items: flex-start;
-  flex-direction: row !important;
-  gap: 10px !important;
-  cursor: pointer;
+.routine-exercise-result,
+.routine-selected-exercise-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.routine-exercise-choice input {
-  width: 17px;
-  min-height: 17px;
-  margin: 2px 0 0;
-  accent-color: #31b979;
+.routine-exercise-result > span,
+.routine-selected-exercise-heading > span {
+  min-width: 0;
 }
 
-.routine-exercise-choice span,
-.routine-exercise-choice strong,
-.routine-exercise-choice small {
+.routine-exercise-result strong,
+.routine-exercise-result small,
+.routine-selected-exercise-heading strong,
+.routine-selected-exercise-heading small {
   display: block;
 }
 
-.routine-exercise-choice strong {
+.routine-exercise-result strong,
+.routine-selected-exercise-heading strong {
   color: #e7f2eb;
   font-size: 14px;
 }
 
-.routine-exercise-choice small {
+.routine-exercise-result small,
+.routine-selected-exercise-heading small {
   margin-top: 3px;
   color: #aebfb4;
   font-size: 12px;
-  font-weight: 400;
+}
+
+.routine-exercise-add {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 7px 12px;
+}
+
+.routine-selected-exercises {
+  display: grid;
+  gap: 10px;
+}
+
+.routine-selected-exercises h3 {
+  margin: 0;
+  color: #cde2d3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.routine-exercise-empty {
+  margin: 0;
+  color: #aebfb4;
+  font-size: 13px;
 }
 
 .routine-exercise-plan {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  margin: 12px 0 0 27px;
+  margin: 12px 0 0;
 }
 
 .routine-exercise-plan label {
@@ -3536,6 +3590,32 @@ p{
 #dashboard.theme-light .attendance-form textarea::placeholder,
 #dashboard.theme-light .attendance-filters input::placeholder {
   color: #788b7d;
+}
+
+#dashboard.theme-light .routine-exercise-fieldset {
+  border-color: #d8e3da;
+}
+
+#dashboard.theme-light .routine-exercise-fieldset legend,
+#dashboard.theme-light .routine-exercise-search,
+#dashboard.theme-light .routine-exercise-result strong,
+#dashboard.theme-light .routine-selected-exercise-heading strong {
+  color: #324c3a;
+}
+
+#dashboard.theme-light .routine-exercise-option {
+  border-color: #e0e8e1;
+  background: #f8fbf8;
+}
+
+#dashboard.theme-light .routine-exercise-result small,
+#dashboard.theme-light .routine-selected-exercise-heading small,
+#dashboard.theme-light .routine-exercise-empty {
+  color: #65796a;
+}
+
+#dashboard.theme-light .routine-selected-exercises h3 {
+  color: #405748;
 }
 
 #dashboard.theme-light .attendance-table {

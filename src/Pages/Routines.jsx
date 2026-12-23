@@ -107,6 +107,11 @@ const Routines = () => {
     main: [],
     stretches: [],
   });
+  const [exerciseSearches, setExerciseSearches] = useState({
+    warmup: '',
+    main: '',
+    stretches: '',
+  });
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState('client-asc');
   const [formError, setFormError] = useState('');
@@ -181,6 +186,7 @@ const Routines = () => {
     setWeekStart(getWeekMonday());
     setDayOfWeek('');
     setSelectedExercises({ warmup: [], main: [], stretches: [] });
+    setExerciseSearches({ warmup: '', main: '', stretches: '' });
     setFormError('');
   };
 
@@ -274,6 +280,7 @@ const Routines = () => {
     setTitle(routine.title);
     setWeekStart(normalizeWeekMonday(routine.weekStart) || getWeekMonday());
     setDayOfWeek(routine.dayOfWeek || '');
+    setExerciseSearches({ warmup: '', main: '', stretches: '' });
     setSelectedExercises(
       routine.exercises.reduce((sections, exercise) => {
         const section = EXERCISE_SECTIONS.some((item) => item.id === exercise.section)
@@ -315,138 +322,196 @@ const Routines = () => {
     });
   };
 
-  const renderExerciseSection = (section) => (
-    <fieldset className="routine-exercise-fieldset" key={section.id}>
-      <legend>{section.title}</legend>
-      {exerciseChoices.length ? (
-        <div className="routine-exercise-list">
-          {exerciseChoices.map((exercise) => {
-            const selected = selectedExercises[section.id].find(
-              (item) => item.exerciseId === exercise.id
-            );
-            const labelSuffix = `${exercise.name} — ${section.title}`;
+  const renderExerciseSection = (section) => {
+    const selectedExercisesInSection = selectedExercises[section.id]
+      .map((selected) => ({
+        selected,
+        exercise: exerciseChoices.find((item) => item.id === selected.exerciseId),
+      }))
+      .filter(({ exercise }) => exercise);
+    const normalizedSearch = exerciseSearches[section.id].trim().toLocaleLowerCase();
+    const matchingExercises = exerciseChoices.filter((exercise) =>
+      !selectedExercises[section.id].some((selected) => selected.exerciseId === exercise.id) &&
+      exercise.name.toLocaleLowerCase().includes(normalizedSearch)
+    );
 
-            return (
-              <div className="routine-exercise-option" key={exercise.id}>
-                <label className="routine-exercise-choice">
-                  <input
-                    type="checkbox"
-                    aria-label={labelSuffix}
-                    checked={Boolean(selected)}
-                    onChange={() => toggleExercise(section.id, exercise)}
-                  />
+    return (
+      <fieldset className="routine-exercise-fieldset" key={section.id}>
+        <legend>{section.title}</legend>
+        {exerciseChoices.length ? (
+          <>
+            <label className="routine-exercise-search">
+              Search {section.title.toLocaleLowerCase()} exercises
+              <input
+                type="search"
+                aria-label={`Search ${section.title} exercises`}
+                value={exerciseSearches[section.id]}
+                onChange={(event) => setExerciseSearches((current) => ({
+                  ...current,
+                  [section.id]: event.target.value,
+                }))}
+                placeholder="Type an exercise name"
+              />
+            </label>
+            <div className="routine-exercise-list">
+              {matchingExercises.map((exercise) => (
+                <div className="routine-exercise-option routine-exercise-result" key={exercise.id}>
                   <span>
                     <strong>{exercise.name}</strong>
                     <small>{exercise.video ? `Video: ${exercise.video.title}` : 'No video linked'}</small>
                   </span>
-                </label>
-                {selected && (
-                  <div className="routine-exercise-plan">
-                    <label>
-                      Sets
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        aria-label={`Sets — ${labelSuffix}`}
-                        value={selected.sets}
-                        onChange={(event) =>
-                          updateExercisePlan(section.id, exercise.id, 'sets', event.target.value)
-                        }
-                        required
-                      />
-                    </label>
-                    <label>
-                      Reps / duration
-                      <input
-                        type="text"
-                        aria-label={`Reps / duration — ${labelSuffix}`}
-                        value={selected.reps}
-                        onChange={(event) =>
-                          updateExercisePlan(section.id, exercise.id, 'reps', event.target.value)
-                        }
-                        placeholder="e.g. 10 or 30 sec"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Weight <span>(optional)</span>
-                      <div className="routine-weight-input">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.1"
-                          aria-label={`Weight — ${labelSuffix}`}
-                          value={selected.weight}
-                          onChange={(event) =>
-                            updateExercisePlan(section.id, exercise.id, 'weight', event.target.value)
-                          }
-                          placeholder="Bodyweight"
-                        />
-                        <select
-                          aria-label={`Weight unit — ${labelSuffix}`}
-                          value={selected.weightUnit}
-                          onChange={(event) =>
-                            updateExercisePlan(section.id, exercise.id, 'weightUnit', event.target.value)
-                          }
-                        >
-                          <option value="kg">kg</option>
-                          <option value="lb">lb</option>
-                        </select>
-                      </div>
-                    </label>
-                    <div className="routine-band-plan">
-                      <label className="routine-band-choice">
-                        <input
-                          type="checkbox"
-                          aria-label={`Use resistance band — ${labelSuffix}`}
-                          checked={Boolean(selected.usesResistanceBand)}
-                          onChange={(event) => {
-                            const usesBand = event.target.checked;
-                            updateExercisePlan(section.id, exercise.id, 'usesResistanceBand', usesBand);
-                            if (!usesBand) {
-                              updateExercisePlan(section.id, exercise.id, 'resistanceBandColor', '');
-                            }
-                          }}
-                        />
-                        Client will use a resistance band
-                      </label>
-                      {selected.usesResistanceBand && (
-                        <label>
-                          Resistance band color
-                          <select
-                            aria-label={`Resistance band color — ${labelSuffix}`}
-                            value={selected.resistanceBandColor || ''}
-                            onChange={(event) => updateExercisePlan(
-                              section.id,
-                              exercise.id,
-                              'resistanceBandColor',
-                              event.target.value
-                            )}
-                            required
+                  <button
+                    type="button"
+                    className="attendance-secondary-button routine-exercise-add"
+                    onClick={() => toggleExercise(section.id, exercise)}
+                    aria-label={`Add ${exercise.name} to ${section.title}`}
+                  >
+                    Add
+                  </button>
+                </div>
+              ))}
+              {!matchingExercises.length && (
+                <p className="routine-exercise-empty" role="status">
+                  {normalizedSearch
+                    ? 'No matching exercises found.'
+                    : 'All exercises in the library have been added to this section.'}
+                </p>
+              )}
+            </div>
+            <div className="routine-selected-exercises">
+              <h3>Selected exercises ({selectedExercisesInSection.length})</h3>
+              {selectedExercisesInSection.length ? (
+                <div className="routine-exercise-list">
+                  {selectedExercisesInSection.map(({ selected, exercise }) => {
+                    const labelSuffix = `${exercise.name} — ${section.title}`;
+
+                    return (
+                      <div className="routine-exercise-option" key={exercise.id}>
+                        <div className="routine-selected-exercise-heading">
+                          <span>
+                            <strong>{exercise.name}</strong>
+                            <small>{exercise.video ? `Video: ${exercise.video.title}` : 'No video linked'}</small>
+                          </span>
+                          <button
+                            type="button"
+                            className="attendance-actions-link"
+                            onClick={() => toggleExercise(section.id, exercise)}
+                            aria-label={`Remove ${exercise.name} from ${section.title}`}
                           >
-                            <option value="" disabled>Select a color</option>
-                            {RESISTANCE_BAND_COLORS.map((color) => (
-                              <option key={color} value={color}>{color}</option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="routine-no-exercises">
-          <p>No exercises are in the library yet. Add exercises in Video Library first.</p>
-          <p>Exercises can be saved there before a video is available.</p>
-        </div>
-      )}
-    </fieldset>
-  );
+                            Remove
+                          </button>
+                        </div>
+                        <div className="routine-exercise-plan">
+                          <label>
+                            Sets
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              aria-label={`Sets — ${labelSuffix}`}
+                              value={selected.sets}
+                              onChange={(event) =>
+                                updateExercisePlan(section.id, exercise.id, 'sets', event.target.value)
+                              }
+                              required
+                            />
+                          </label>
+                          <label>
+                            Reps / duration
+                            <input
+                              type="text"
+                              aria-label={`Reps / duration — ${labelSuffix}`}
+                              value={selected.reps}
+                              onChange={(event) =>
+                                updateExercisePlan(section.id, exercise.id, 'reps', event.target.value)
+                              }
+                              placeholder="e.g. 10 or 30 sec"
+                              required
+                            />
+                          </label>
+                          <label>
+                            Weight <span>(optional)</span>
+                            <div className="routine-weight-input">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
+                                aria-label={`Weight — ${labelSuffix}`}
+                                value={selected.weight}
+                                onChange={(event) =>
+                                  updateExercisePlan(section.id, exercise.id, 'weight', event.target.value)
+                                }
+                                placeholder="Bodyweight"
+                              />
+                              <select
+                                aria-label={`Weight unit — ${labelSuffix}`}
+                                value={selected.weightUnit}
+                                onChange={(event) =>
+                                  updateExercisePlan(section.id, exercise.id, 'weightUnit', event.target.value)
+                                }
+                              >
+                                <option value="kg">kg</option>
+                                <option value="lb">lb</option>
+                              </select>
+                            </div>
+                          </label>
+                          <div className="routine-band-plan">
+                            <label className="routine-band-choice">
+                              <input
+                                type="checkbox"
+                                aria-label={`Use resistance band — ${labelSuffix}`}
+                                checked={Boolean(selected.usesResistanceBand)}
+                                onChange={(event) => {
+                                  const usesBand = event.target.checked;
+                                  updateExercisePlan(section.id, exercise.id, 'usesResistanceBand', usesBand);
+                                  if (!usesBand) {
+                                    updateExercisePlan(section.id, exercise.id, 'resistanceBandColor', '');
+                                  }
+                                }}
+                              />
+                              Client will use a resistance band
+                            </label>
+                            {selected.usesResistanceBand && (
+                              <label>
+                                Resistance band color
+                                <select
+                                  aria-label={`Resistance band color — ${labelSuffix}`}
+                                  value={selected.resistanceBandColor || ''}
+                                  onChange={(event) => updateExercisePlan(
+                                    section.id,
+                                    exercise.id,
+                                    'resistanceBandColor',
+                                    event.target.value
+                                  )}
+                                  required
+                                >
+                                  <option value="" disabled>Select a color</option>
+                                  {RESISTANCE_BAND_COLORS.map((color) => (
+                                    <option key={color} value={color}>{color}</option>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="routine-exercise-empty">Search above to add exercises to this section.</p>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="routine-no-exercises">
+            <p>No exercises are in the library yet. Add exercises in Video Library first.</p>
+            <p>Exercises can be saved there before a video is available.</p>
+          </div>
+        )}
+      </fieldset>
+    );
+  };
 
   return (
     <main className="attendance-page">
