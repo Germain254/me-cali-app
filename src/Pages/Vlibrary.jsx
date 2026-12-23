@@ -162,11 +162,21 @@ const Vlibrary = () => {
     setExerciseFormError('');
   };
 
+  const normalizedExerciseName = exerciseName.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const duplicateExercise = exercises.find((exercise) =>
+    exercise.id !== editingExerciseId &&
+    exercise.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() === normalizedExerciseName
+  );
+
   const handleExerciseSubmit = (event) => {
     event.preventDefault();
     const trimmedName = exerciseName.trim();
     if (!trimmedName) {
       setExerciseFormError('Enter an exercise name.');
+      return;
+    }
+    if (duplicateExercise) {
+      setExerciseFormError(`"${duplicateExercise.name}" is already in the exercise library.`);
       return;
     }
 
@@ -401,11 +411,19 @@ const Vlibrary = () => {
               <input
                 type="text"
                 value={exerciseName}
-                onChange={(event) => setExerciseName(event.target.value)}
+                onChange={(event) => {
+                  setExerciseName(event.target.value);
+                  setExerciseFormError('');
+                }}
                 placeholder="e.g. Push-ups"
                 required
               />
             </label>
+            {duplicateExercise && (
+              <p className="attendance-alert video-form-error" role="status">
+                {`"${duplicateExercise.name}" is already in the exercise library.`}
+              </p>
+            )}
             <label>
               Video title <span>(optional)</span>
               <input
