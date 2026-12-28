@@ -65,3 +65,28 @@ test('searching and filtering the client list does not hide motivation notificat
   expect(within(screen.getByRole('region', { name: 'Motivation notifications' }))
     .getByText('Jordan Lee')).toBeInTheDocument();
 });
+
+test('includes incomplete session exercises in the client progress rating', () => {
+  const attendance = JSON.parse(localStorage.getItem('calisthenics-attendance-records'));
+  attendance.push({
+    id: 'j-session',
+    clientName: 'Jordan Lee',
+    date: '2099-01-01',
+    status: 'Present',
+    sessionProgress: {
+      routineTitle: 'Strength day',
+      exercises: [
+        { name: 'Push-ups', completed: true },
+        { name: 'Squats', completed: false },
+      ],
+    },
+  });
+  localStorage.setItem('calisthenics-attendance-records', JSON.stringify(attendance));
+
+  render(<Progress />);
+
+  const table = screen.getByRole('table');
+  const jordanRow = within(table).getByText('Jordan Lee').closest('tr');
+  expect(within(jordanRow).getByText('50% (1/2)')).toBeInTheDocument();
+  expect(within(jordanRow).getByText('Needs motivation')).toBeInTheDocument();
+});

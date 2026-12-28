@@ -45,7 +45,7 @@ test('creates a client routine and warns when selected exercises have no video',
     target: { value: '2026-10-28' },
   });
   expect(screen.getByLabelText('Week starting (Monday)')).toHaveValue('2026-10-26');
-  fireEvent.change(screen.getByLabelText('Training day'), { target: { value: 'Tuesday' } });
+  fireEvent.click(screen.getByLabelText('Tuesday'));
   fireEvent.change(screen.getByLabelText('Routine name'), {
     target: { value: 'Full body basics' },
   });
@@ -97,6 +97,7 @@ test('creates a client routine and warns when selected exercises have no video',
     .toBe('stretches');
   expect(routine.weekStart).toBe('2026-10-26');
   expect(routine.dayOfWeek).toBe('Tuesday');
+  expect(routine.daysOfWeek).toEqual(['Tuesday']);
   fireEvent.click(within(table).getByRole('button', { name: 'Edit' }));
   expect(screen.getByLabelText('Use resistance band — Push-ups — Main routine')).toBeChecked();
   expect(screen.getByLabelText('Resistance band color — Push-ups — Main routine')).toHaveValue('Blue');
@@ -161,7 +162,7 @@ test('searches, edits, and deletes routines', () => {
   fireEvent.change(screen.getByLabelText('Routine name'), {
     target: { value: 'Strength plan' },
   });
-  fireEvent.change(screen.getByLabelText('Training day'), { target: { value: 'Monday' } });
+  fireEvent.click(screen.getByLabelText('Monday'));
   fireEvent.click(screen.getByRole('button', { name: 'Update routine' }));
   expect(screen.getByRole('table')).toHaveTextContent('Strength plan');
 
@@ -170,7 +171,7 @@ test('searches, edits, and deletes routines', () => {
   expect(JSON.parse(localStorage.getItem('calisthenics-routines'))).toHaveLength(0);
 });
 
-test('prevents assigning two routines to the same client on one day of a week', () => {
+test('prevents assigning a routine on a day already assigned to the client', () => {
   localStorage.setItem(
     'calisthenics-routines',
     JSON.stringify([
@@ -193,8 +194,8 @@ test('prevents assigning two routines to the same client on one day of a week', 
     target: { value: '2026-10-26' },
   });
 
-  expect(screen.getByRole('option', { name: 'Monday — already assigned' })).toBeDisabled();
-  expect(screen.getByText('1 of 7 routines already assigned for this client that week.'))
+  expect(screen.getByLabelText('Monday — already assigned')).toBeDisabled();
+  expect(screen.getByText('1 of 7 days already assigned for this client that week.'))
     .toBeInTheDocument();
 });
 
@@ -222,11 +223,48 @@ test('limits each client to one routine per day and seven routines per week', ()
     target: { value: '2026-10-26' },
   });
 
-  expect(screen.getByText('7 of 7 routines already assigned for this client that week. All days are filled for this client.'))
+  expect(screen.getByText('7 of 7 days already assigned for this client that week. All days are filled for this client.'))
     .toBeInTheDocument();
   ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach((day) => {
-    expect(screen.getByRole('option', { name: `${day} — already assigned` })).toBeDisabled();
+    expect(screen.getByLabelText(`${day} — already assigned`)).toBeDisabled();
   });
+});
+
+test('assigns one routine to up to three available days in the same week', () => {
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Three-day strength' } });
+  ['Monday', 'Wednesday', 'Friday'].forEach((day) => {
+    fireEvent.click(screen.getByLabelText(day));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Push-ups to Main routine' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save routine' }));
+
+  const [routine] = JSON.parse(localStorage.getItem('calisthenics-routines'));
+  expect(routine.daysOfWeek).toEqual(['Monday', 'Wednesday', 'Friday']);
+  expect(screen.getByRole('table')).toHaveTextContent(/Monday, Wednesday, Friday/);
+});
+
+test('adds a missing exercise to the library directly from routine creation', () => {
+  localStorage.setItem('calisthenics-exercises', JSON.stringify([]));
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('New exercise name for Main routine'), {
+    target: { value: 'Ring rows' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add exercise to Main routine' }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Pull day' } });
+  fireEvent.click(screen.getByLabelText('Tuesday'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save routine' }));
+
+  expect(JSON.parse(localStorage.getItem('calisthenics-exercises')))
+    .toEqual([expect.objectContaining({ name: 'Ring rows', videoId: '' })]);
+  expect(JSON.parse(localStorage.getItem('calisthenics-routines'))[0].exercises)
+    .toEqual([expect.objectContaining({ name: 'Ring rows', section: 'main' })]);
 });
 
 test('lets the trainer edit a note before downloading a client weekly schedule PDF', async () => {

@@ -106,9 +106,19 @@ test('ends a call and records attendance in the Calls section', async () => {
   render(<Calls />);
 
   fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Push-ups complete' }));
   fireEvent.click(screen.getByRole('button', { name: 'End call & log attendance' }));
 
-  expect(JSON.parse(localStorage.getItem('calisthenics-call-bookings'))[0].status).toBe('awaiting-attendance');
+  expect(JSON.parse(localStorage.getItem('calisthenics-call-bookings'))[0]).toMatchObject({
+    status: 'awaiting-attendance',
+    sessionProgress: {
+      routineTitle: 'Strength day',
+      exercises: [
+        { name: 'Push-ups', completed: true },
+        { name: 'Shoulder mobility', completed: false },
+      ],
+    },
+  });
   expect(screen.getByRole('heading', { name: 'Attendance to log' })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Attendance'), { target: { value: 'Late' } });
   fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: 'Joined a few minutes late' } });
@@ -121,6 +131,12 @@ test('ends a call and records attendance in the Calls section', async () => {
       status: 'Late',
       notes: 'Joined a few minutes late',
       callBookingId: 'booking-1',
+      sessionProgress: expect.objectContaining({
+        routineTitle: 'Strength day',
+        exercises: expect.arrayContaining([
+          expect.objectContaining({ name: 'Shoulder mobility', completed: false }),
+        ]),
+      }),
     }),
   ]);
   expect(JSON.parse(localStorage.getItem('calisthenics-call-bookings'))[0].status).toBe('completed');

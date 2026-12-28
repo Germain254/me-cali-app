@@ -101,7 +101,15 @@ const Routines = () => {
   const [clientId, setClientId] = useState('');
   const [title, setTitle] = useState('');
   const [weekStart, setWeekStart] = useState(getWeekMonday);
-  const [dayOfWeek, setDayOfWeek] = useState('');
+  const [daysOfWeek, setDaysOfWeek] = useState([]);
+  const [exercises, setExercises] = useState(initialData.exercises);
+  const [newExerciseNames, setNewExerciseNames] = useState({
+    warmup: '',
+    main: '',
+    stretches: '',
+  });
+  const [exerciseFormErrors, setExerciseFormErrors] = useState({});
+  const [exerciseStorageError, setExerciseStorageError] = useState('');
   const [selectedExercises, setSelectedExercises] = useState({
     warmup: [],
     main: [],
@@ -132,6 +140,21 @@ const Routines = () => {
     }
   }, [initialData.errors, routines]);
 
+  useEffect(() => {
+    if (initialData.errors.includes('Saved exercises could not be loaded.')) return;
+
+    try {
+      Promise.resolve(saveAppData(EXERCISE_STORAGE_KEY, exercises)).catch((error) => {
+        console.error('Unable to save exercises from routines.', error);
+        setExerciseStorageError('Exercises could not be saved to the database. Please try again.');
+      });
+      setExerciseStorageError('');
+    } catch (error) {
+      console.error('Unable to save exercises from routines.', error);
+      setExerciseStorageError('Exercises could not be saved in this browser.');
+    }
+  }, [exercises, initialData.errors]);
+
   const activeClients = useMemo(
     () => initialData.clients.filter((client) => (client.status || 'Active') === 'Active')
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -139,13 +162,13 @@ const Routines = () => {
   );
 
   const exerciseChoices = useMemo(
-    () => initialData.exercises
+    () => exercises
       .map((exercise) => ({
         ...exercise,
         video: initialData.videos.find((video) => video.id === exercise.videoId) || null,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
-    [initialData.exercises, initialData.videos]
+    [exercises, initialData.videos]
   );
 
   const selectedExerciseDetails = EXERCISE_SECTIONS.flatMap(({ id: section }) =>
@@ -161,7 +184,8 @@ const Routines = () => {
       routine.weekStart === weekStart &&
       routine.id !== editingId
   );
-  const occupiedDays = new Set(assignedWeekRoutines.map((routine) => routine.dayOfWeek));
+  const getRoutineDays = (routine) => routine.daysOfWeek || (routine.dayOfWeek ? [routine.dayOfWeek] : []);
+  const occupiedDays = new Set(assignedWeekRoutines.flatMap(getRoutineDays));
 
   const filteredRoutines = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -175,7 +199,7 @@ const Routines = () => {
       if (sortOrder === 'title-desc') return b.title.localeCompare(a.title);
       return a.clientName.localeCompare(b.clientName) ||
         (a.weekStart || '').localeCompare(b.weekStart || '') ||
-        WEEKDAYS.indexOf(a.dayOfWeek) - WEEKDAYS.indexOf(b.dayOfWeek);
+        WEEKDAYS.indexOf(getRoutineDays(a)[0]) - WEEKDAYS.indexOf(getRoutineDays(b)[0]);
     });
   }, [routines, search, sortOrder]);
 
@@ -184,7 +208,9 @@ const Routines = () => {
     setClientId('');
     setTitle('');
     setWeekStart(getWeekMonday());
-    setDayOfWeek('');
+    setDaysOfWeek([]);
+    setNewExerciseNames({ warmup: '', main: '', stretches: '' });
+    setExerciseFormErrors({});
     setSelectedExercises({ warmup: [], main: [], stretches: [] });
     setExerciseSearches({ warmup: '', main: '', stretches: '' });
     setFormError('');
@@ -225,16 +251,17 @@ const Routines = () => {
     event.preventDefault();
     const selectedClient = initialData.clients.find((client) => client.id === clientId);
     const trimmedTitle = title.trim();
-    if (!selectedClient || !trimmedTitle || !weekStart || !dayOfWeek || !selectedExercises.main.length) {
-      setFormError('Choose a client, week, and day; enter a routine name and select at least one main exercise.');
+    if (!selectedClient || !trimmedTitle || !weekStart || !daysOfWeek.length || daysOfWeek.length > 3 || !selectedExercises.main.length) {
+      setFormError('Choose a client, week, and up to 3 training days; enter a routine name and select at least one main exercise.');
       return;
     }
-    if (assignedWeekRoutines.some((routine) => routine.dayOfWeek === dayOfWeek)) {
-      setFormError(`${selectedClient.name} already has a routine assigned for ${dayOfWeek} that week.`);
+    const conflictingDays = daysOfWeek.filter((day) => occupiedDays.has(day));
+    if (conflictingDays.length) {
+      setFormError(`${selectedClient.name} already has a routine assigned for ${conflictingDays.join(', ')} that week.`);
       return;
     }
-    if (assignedWeekRoutines.length >= WEEKDAYS.length) {
-      setFormError(`${selectedClient.name} already has the maximum of 7 routines for that week.`);
+    if (occupiedDays.size + daysOfWeek.length > WEEKDAYS.length) {
+      setFormError(`${selectedClient.name} already has routines assigned for all available days that week.`);
       return;
     }
 
@@ -244,7 +271,8 @@ const Routines = () => {
       clientName: selectedClient.name,
       title: trimmedTitle,
       weekStart,
-      dayOfWeek,
+      dayOfWeek: daysOfWeek[0],
+      daysOfWeek,
       exercises: selectedExerciseDetails.map((exercise) => ({
         exerciseId: exercise.id,
         name: exercise.name,
@@ -279,7 +307,7 @@ const Routines = () => {
     setClientId(matchingClient?.id || '');
     setTitle(routine.title);
     setWeekStart(normalizeWeekMonday(routine.weekStart) || getWeekMonday());
-    setDayOfWeek(routine.dayOfWeek || '');
+    setDaysOfWeek(getRoutineDays(routine));
     setExerciseSearches({ warmup: '', main: '', stretches: '' });
     setSelectedExercises(
       routine.exercises.reduce((sections, exercise) => {
@@ -320,6 +348,40 @@ const Routines = () => {
       weekStart: routine.weekStart,
       routines: weeklyRoutines,
     });
+  };
+
+  const handleAddExercise = (sectionId) => {
+    const trimmedName = newExerciseNames[sectionId].trim().replace(/\s+/g, ' ');
+    if (!trimmedName) {
+      setExerciseFormErrors((current) => ({ ...current, [sectionId]: 'Enter an exercise name.' }));
+      return;
+    }
+    if (initialData.errors.includes('Saved exercises could not be loaded.')) {
+      setExerciseFormErrors((current) => ({
+        ...current,
+        [sectionId]: 'Saved exercises could not be loaded, so a new exercise cannot be added safely.',
+      }));
+      return;
+    }
+    if (exercises.some((exercise) =>
+      exercise.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() === trimmedName.toLocaleLowerCase()
+    )) {
+      setExerciseFormErrors((current) => ({
+        ...current,
+        [sectionId]: `"${trimmedName}" is already in the exercise library.`,
+      }));
+      return;
+    }
+
+    const exercise = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: trimmedName,
+      videoId: '',
+    };
+    setExercises((current) => [...current, exercise]);
+    toggleExercise(sectionId, exercise);
+    setNewExerciseNames((current) => ({ ...current, [sectionId]: '' }));
+    setExerciseFormErrors((current) => ({ ...current, [sectionId]: '' }));
   };
 
   const renderExerciseSection = (section) => {
@@ -505,10 +567,36 @@ const Routines = () => {
           </>
         ) : (
           <div className="routine-no-exercises">
-            <p>No exercises are in the library yet. Add exercises in Video Library first.</p>
+            <p>No exercises are in the library yet. Add one below to continue.</p>
             <p>Exercises can be saved there before a video is available.</p>
           </div>
         )}
+        <div className="routine-inline-exercise">
+          <label>
+            Add an exercise to the library
+            <input
+              type="text"
+              aria-label={`New exercise name for ${section.title}`}
+              value={newExerciseNames[section.id]}
+              onChange={(event) => {
+                setNewExerciseNames((current) => ({ ...current, [section.id]: event.target.value }));
+                setExerciseFormErrors((current) => ({ ...current, [section.id]: '' }));
+              }}
+              placeholder="Exercise name"
+            />
+          </label>
+          <button
+            type="button"
+            className="attendance-secondary-button"
+            onClick={() => handleAddExercise(section.id)}
+            aria-label={`Add exercise to ${section.title}`}
+          >
+            Add exercise
+          </button>
+          {exerciseFormErrors[section.id] && (
+            <p className="attendance-alert" role="alert">{exerciseFormErrors[section.id]}</p>
+          )}
+        </div>
       </fieldset>
     );
   };
@@ -534,6 +622,7 @@ const Routines = () => {
       </header>
 
       {storageError && <p className="attendance-alert" role="alert">{storageError}</p>}
+      {exerciseStorageError && <p className="attendance-alert" role="alert">{exerciseStorageError}</p>}
       {initialData.errors.filter((error) => error !== 'Saved routines could not be loaded.')
         .map((error) => <p key={error} className="attendance-alert" role="alert">{error}</p>)}
 
@@ -611,35 +700,35 @@ const Routines = () => {
                 value={weekStart}
                 onChange={(event) => {
                   const normalizedWeek = normalizeWeekMonday(event.target.value);
-                  if (normalizedWeek !== weekStart) setDayOfWeek('');
+                  if (normalizedWeek !== weekStart) setDaysOfWeek([]);
                   setWeekStart(normalizedWeek);
                   setFormError('');
                 }}
                 required
               />
             </label>
-            <label>
-              Training day
-              <select
-                value={dayOfWeek}
-                onChange={(event) => {
-                  setDayOfWeek(event.target.value);
-                  setFormError('');
-                }}
-                required
-              >
-                <option value="" disabled>Select a day</option>
+            <fieldset className="routine-days-fieldset">
+              <legend>Training days (choose up to 3)</legend>
+              <div className="routine-days-options">
                 {WEEKDAYS.map((day) => (
-                  <option
-                    key={day}
-                    value={day}
-                    disabled={occupiedDays.has(day)}
-                  >
-                    {day}{occupiedDays.has(day) ? ' — already assigned' : ''}
-                  </option>
+                  <label key={day}>
+                    <input
+                      type="checkbox"
+                      checked={daysOfWeek.includes(day)}
+                      disabled={!daysOfWeek.includes(day) && (occupiedDays.has(day) || daysOfWeek.length === 3)}
+                      onChange={(event) => {
+                        setDaysOfWeek((current) => event.target.checked
+                          ? [...current, day]
+                          : current.filter((item) => item !== day));
+                        setFormError('');
+                      }}
+                    />
+                    {day}{occupiedDays.has(day) && !daysOfWeek.includes(day) ? ' — already assigned' : ''}
+                  </label>
                 ))}
-              </select>
-            </label>
+              </div>
+              <span className="routine-week-capacity">{daysOfWeek.length} of 3 days selected.</span>
+            </fieldset>
             <label>
               Routine name
               <input
@@ -652,8 +741,8 @@ const Routines = () => {
             </label>
 
             <div className="routine-week-capacity">
-              {assignedWeekRoutines.length} of 7 routines already assigned for this client that week.
-              {assignedWeekRoutines.length === 7 && ' All days are filled for this client.'}
+              {occupiedDays.size} of 7 days already assigned for this client that week.
+              {occupiedDays.size === 7 && ' All days are filled for this client.'}
             </div>
 
             {EXERCISE_SECTIONS.map(renderExerciseSection)}
@@ -752,7 +841,7 @@ const Routines = () => {
                       </td>
                       <td data-label="Week / day">
                         {routine.weekStart
-                          ? `${new Date(`${routine.weekStart}T00:00:00`).toLocaleDateString()} · ${routine.dayOfWeek || 'Day not set'}`
+                          ? `${new Date(`${routine.weekStart}T00:00:00`).toLocaleDateString()} · ${getRoutineDays(routine).join(', ') || 'Day not set'}`
                           : 'Week not set'}
                       </td>
                       <td data-label="Exercises">

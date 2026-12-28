@@ -110,6 +110,37 @@ test('generates a progress report for the chosen date range and client', () => {
   expect(screen.getByLabelText('Editable report content').value).not.toContain('Alex Kim');
 });
 
+test('includes incomplete session exercises in the progress report', () => {
+  const attendance = JSON.parse(localStorage.getItem('calisthenics-attendance-records'));
+  attendance.push({
+    id: 'attendance-session',
+    clientName: 'Jamie Park',
+    date: localDateValue(new Date()),
+    status: 'Present',
+    sessionProgress: {
+      routineTitle: 'Strength day',
+      exercises: [
+        { name: 'Push-ups', completed: true },
+        { name: 'Squats', completed: false },
+      ],
+    },
+  });
+  localStorage.setItem('calisthenics-attendance-records', JSON.stringify(attendance));
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'progress' } });
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-1' } });
+  fireEvent.change(screen.getByLabelText('Start date'), {
+    target: { value: localDateValue(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() - 7)) },
+  });
+  fireEvent.change(screen.getByLabelText('End date'), { target: { value: localDateValue(new Date()) } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+
+  const report = screen.getByLabelText('Editable report content').value;
+  expect(report).toContain('50% exercise completion (1/2)');
+  expect(report).toContain('Strength day | 1/2 exercises completed | Not completed: Squats');
+});
+
 test('creates a branded progress PDF from selected client data and editable notes', async () => {
   const endDate = localDateValue(new Date());
   const startDate = localDateValue(
