@@ -208,10 +208,31 @@ const generateReport = ({
       const trackable = records.filter((record) => record.status !== 'Excused');
       const attended = trackable.filter((record) => ['Present', 'Late'].includes(record.status)).length;
       const rate = trackable.length ? Math.round((attended / trackable.length) * 100) : null;
-      return { client, records, attended, trackable, rate };
+      const exercises = records.flatMap((record) => record.sessionProgress?.exercises || []);
+      const exercisesCompleted = exercises.filter((exercise) => exercise.completed).length;
+      const exerciseCompletionRate = exercises.length
+        ? Math.round((exercisesCompleted / exercises.length) * 100)
+        : null;
+      return {
+        client,
+        records,
+        attended,
+        trackable,
+        rate,
+        exercises,
+        exercisesCompleted,
+        exerciseCompletionRate,
+      };
     });
-    const onTrack = progressRows.filter((item) => item.rate !== null && item.rate >= 75).length;
-    const needsMotivation = progressRows.filter((item) => item.rate !== null && item.rate < 75).length;
+    const onTrack = progressRows.filter((item) =>
+      (item.rate !== null || item.exerciseCompletionRate !== null) &&
+      (item.rate === null || item.rate >= 75) &&
+      (item.exerciseCompletionRate === null || item.exerciseCompletionRate >= 75)
+    ).length;
+    const needsMotivation = progressRows.filter((item) =>
+      (item.rate !== null && item.rate < 75) ||
+      (item.exerciseCompletionRate !== null && item.exerciseCompletionRate < 75)
+    ).length;
     const sessionsCompleted = periodAttendance.filter((record) =>
       ['Present', 'Late'].includes(record.status)
     ).length;
@@ -229,13 +250,43 @@ const generateReport = ({
       'CLIENT ATTENDANCE'
     );
     if (progressRows.length) {
-      progressRows.forEach(({ client, records, attended, trackable, rate }) => {
+      progressRows.forEach(({
+        client,
+        records,
+        attended,
+        trackable,
+        rate,
+        exercises,
+        exercisesCompleted,
+        exerciseCompletionRate,
+      }) => {
         lines.push(
-          `${client.name} | ${rate === null ? 'No trackable sessions' : `${rate}% attendance`} | ${attended} of ${trackable.length} sessions attended | ${records.length} records`
+          `${client.name} | ${rate === null ? 'No trackable sessions' : `${rate}% attendance`} | ${attended} of ${trackable.length} sessions attended | ${records.length} records${exercises.length ? ` | ${exerciseCompletionRate}% exercise completion (${exercisesCompleted}/${exercises.length})` : ''}`
         );
       });
     } else {
       lines.push('No clients found for this report.');
+    }
+    lines.push('', 'SESSION EXERCISE COMPLETION');
+    const sessionsWithExercises = periodAttendance.filter(
+      (record) => record.sessionProgress?.exercises?.length
+    );
+    if (sessionsWithExercises.length) {
+      sessionsWithExercises
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date) || a.clientName.localeCompare(b.clientName))
+        .forEach((record) => {
+          const exercises = record.sessionProgress.exercises;
+          const completedCount = exercises.filter((exercise) => exercise.completed).length;
+          const incompleteNames = exercises
+            .filter((exercise) => !exercise.completed)
+            .map((exercise) => exercise.name);
+          lines.push(
+            `${formatDate(record.date)} | ${record.clientName} | ${record.sessionProgress.routineTitle || 'Routine'} | ${completedCount}/${exercises.length} exercises completed${incompleteNames.length ? ` | Not completed: ${incompleteNames.join(', ')}` : ''}`
+          );
+        });
+    } else {
+      lines.push('No exercise completion was recorded for this period.');
     }
     lines.push('', 'SESSION DETAIL');
     const detail = periodAttendance
@@ -379,6 +430,11 @@ const Reports = () => {
     const attendanceRate = trackableRecords.length
       ? Math.round((sessionsCompleted / trackableRecords.length) * 100)
       : null;
+    const exercises = records.flatMap((record) => record.sessionProgress?.exercises || []);
+    const exerciseCompletionCount = exercises.filter((exercise) => exercise.completed).length;
+    const exerciseCompletionRate = exercises.length
+      ? Math.round((exerciseCompletionCount / exercises.length) * 100)
+      : null;
     setPdfRequest({
       clientName: client.name,
       startDate,
@@ -389,6 +445,9 @@ const Reports = () => {
       skillsAndMovementQuality,
       recommendations,
       attendanceRate,
+      ...(exerciseCompletionRate !== null
+        ? { exerciseCompletionRate, exerciseCompletionCount, exerciseCount: exercises.length }
+        : {}),
     });
   };
 
@@ -482,8 +541,8 @@ const Reports = () => {
           {reportType === 'progress' && (
             <div className="reports-client-notes">
               <p>
-                Add coach notes for the branded client PDF. Sessions completed and attendance rate
-                are calculated from the selected client’s records.
+                Add coach notes for the branded client PDF. Sessions, attendance, and recorded
+                exercise completion are calculated from the selected client’s records.
               </p>
               <label>
                 Training focus

@@ -234,6 +234,9 @@ export const downloadProgressReportPdf = async ({
   skillsAndMovementQuality,
   recommendations,
   attendanceRate,
+  exerciseCompletionRate,
+  exerciseCompletionCount,
+  exerciseCount,
   comment,
 }) => {
   const { doc, signature, y: startY } = await createDocument('Progress Report');
@@ -243,12 +246,19 @@ export const downloadProgressReportPdf = async ({
     startY
   );
   y = drawSectionHeading(doc, 'Report Details', y);
-  y = drawDetailRows(doc, [
+  const reportDetails = [
     { label: 'Training Focus', value: trainingFocus || 'Not provided' },
     { label: 'Sessions Completed', value: String(sessionsCompleted) },
     { label: 'Areas of Growth', value: areasOfGrowth || 'Not provided' },
     { label: 'Attendance Rate', value: attendanceRate === null ? 'Not available' : `${attendanceRate}%` },
-  ], y);
+  ];
+  if (exerciseCompletionRate !== undefined && exerciseCompletionRate !== null) {
+    reportDetails.push({
+      label: 'Exercise Completion',
+      value: `${exerciseCompletionRate}% (${exerciseCompletionCount}/${exerciseCount})`,
+    });
+  }
+  y = drawDetailRows(doc, reportDetails, y);
   const summary = `During this period, you completed ${sessionsCompleted} training session${
     sessionsCompleted === 1 ? '' : 's'
   }. This report summarizes the attendance and training notes recorded by your coach.`;
@@ -304,11 +314,17 @@ export const downloadWeeklySchedulePdf = async ({
     20
   );
   const orderedRoutines = routines.slice().sort(
-    (a, b) => WEEKDAYS.indexOf(a.dayOfWeek) - WEEKDAYS.indexOf(b.dayOfWeek)
+    (a, b) => {
+      const aDays = a.daysOfWeek || (a.dayOfWeek ? [a.dayOfWeek] : []);
+      const bDays = b.daysOfWeek || (b.dayOfWeek ? [b.dayOfWeek] : []);
+      return WEEKDAYS.indexOf(aDays[0]) - WEEKDAYS.indexOf(bDays[0]);
+    }
   );
   const maxScheduleY = 250;
   for (const [index, day] of WEEKDAYS.entries()) {
-    const routine = orderedRoutines.find((item) => item.dayOfWeek === day);
+    const routine = orderedRoutines.find((item) =>
+      (item.daysOfWeek || (item.dayOfWeek ? [item.dayOfWeek] : [])).includes(day)
+    );
     let titleLines = [];
     const sectionLayouts = [];
     let contentHeight = 4;

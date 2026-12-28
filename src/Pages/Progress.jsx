@@ -57,6 +57,13 @@ const getClientProgress = (client, attendanceByClient) => {
   const attendanceRate = trackableRecords.length
     ? Math.round((attendedCount / trackableRecords.length) * 100)
     : null;
+  const completedExercises = recentRecords.flatMap((record) =>
+    record.sessionProgress?.exercises || []
+  );
+  const completedExerciseCount = completedExercises.filter((exercise) => exercise.completed).length;
+  const exerciseCompletionRate = completedExercises.length
+    ? Math.round((completedExerciseCount / completedExercises.length) * 100)
+    : null;
 
   return {
     ...client,
@@ -64,7 +71,12 @@ const getClientProgress = (client, attendanceByClient) => {
     trackedSessions: trackableRecords.length,
     attendedCount,
     attendanceRate,
-    needsMotivation: attendanceRate !== null && attendanceRate < MOTIVATION_THRESHOLD,
+    completedExerciseCount,
+    trackedExerciseCount: completedExercises.length,
+    exerciseCompletionRate,
+    needsMotivation:
+      (attendanceRate !== null && attendanceRate < MOTIVATION_THRESHOLD) ||
+      (exerciseCompletionRate !== null && exerciseCompletionRate < MOTIVATION_THRESHOLD),
   };
 };
 
@@ -97,9 +109,11 @@ const Progress = () => {
         statusFilter === 'all' ||
         (statusFilter === 'motivation' && client.needsMotivation) ||
         (statusFilter === 'on-track' &&
-          client.attendanceRate !== null &&
+          (client.attendanceRate !== null || client.exerciseCompletionRate !== null) &&
           !client.needsMotivation) ||
-        (statusFilter === 'no-records' && client.attendanceRate === null);
+        (statusFilter === 'no-records' &&
+          client.attendanceRate === null &&
+          client.exerciseCompletionRate === null);
       return matchesName && matchesStatus;
     });
 
@@ -113,11 +127,16 @@ const Progress = () => {
 
   const motivationClients = useMemo(
     () => allClientProgress.filter((client) => client.needsMotivation)
-      .sort((a, b) => (a.attendanceRate ?? 0) - (b.attendanceRate ?? 0)),
+      .sort((a, b) =>
+        Math.min(a.attendanceRate ?? 101, a.exerciseCompletionRate ?? 101) -
+        Math.min(b.attendanceRate ?? 101, b.exerciseCompletionRate ?? 101)
+      ),
     [allClientProgress]
   );
   const onTrackCount = allClientProgress.filter(
-    (client) => client.attendanceRate !== null && !client.needsMotivation
+    (client) =>
+      (client.attendanceRate !== null || client.exerciseCompletionRate !== null) &&
+      !client.needsMotivation
   ).length;
 
   return (
@@ -153,8 +172,8 @@ const Progress = () => {
           <div>
             <h2 id="progress-alerts-heading">Motivation notifications</h2>
             <p>
-              Clients below {MOTIVATION_THRESHOLD}% across their last up to{' '}
-              {RECENT_RECORD_LIMIT} records; Excused sessions are excluded.
+              Clients below {MOTIVATION_THRESHOLD}% for attendance or logged exercise completion
+              across their last up to {RECENT_RECORD_LIMIT} records; Excused sessions are excluded.
             </p>
           </div>
           <span className="attendance-tab-count">{motivationClients.length}</span>
@@ -168,9 +187,12 @@ const Progress = () => {
                 <div>
                   <strong>{client.name}</strong>
                   <p>
-                    {client.attendanceRate}% attendance ({client.attendedCount} of{' '}
-                    {client.trackedSessions} sessions counted). Consider checking in to help
-                    them stay on track.
+                    {client.attendanceRate !== null && client.attendanceRate < MOTIVATION_THRESHOLD
+                      ? `${client.attendanceRate}% attendance (${client.attendedCount} of ${client.trackedSessions} sessions counted)`
+                      : `${client.exerciseCompletionRate}% exercise completion`}
+                    {client.exerciseCompletionRate !== null &&
+                      ` · ${client.completedExerciseCount} of ${client.trackedExerciseCount} exercises completed`}
+                    . Consider checking in to help them stay on track.
                   </p>
                 </div>
               </li>
@@ -189,7 +211,7 @@ const Progress = () => {
         <div className="attendance-section-heading">
           <div>
             <h2 id="progress-clients-heading">Client progress</h2>
-            <p>Attendance rates use each client’s four most recent records; Excused sessions are neutral.</p>
+            <p>Attendance and exercise completion use each client’s four most recent records; Excused sessions are neutral.</p>
           </div>
         </div>
 
@@ -257,7 +279,8 @@ const Progress = () => {
                     >
                       <span
                         className={`progress-chart-fill ${
-                          client.needsMotivation
+                          client.attendanceRate !== null &&
+                          client.attendanceRate < MOTIVATION_THRESHOLD
                             ? 'progress-chart-fill-low'
                             : 'progress-chart-fill-good'
                         }`}
@@ -287,6 +310,7 @@ const Progress = () => {
                 <tr>
                   <th scope="col">Client</th>
                   <th scope="col">Attendance rate</th>
+                  <th scope="col">Exercise completion</th>
                   <th scope="col">Sessions attended</th>
                   <th scope="col">Recent sessions</th>
                   <th scope="col">Progress</th>
@@ -298,6 +322,11 @@ const Progress = () => {
                     <td data-label="Client">{client.name}</td>
                     <td data-label="Attendance rate">
                       {client.attendanceRate === null ? '—' : `${client.attendanceRate}%`}
+                    </td>
+                    <td data-label="Exercise completion">
+                      {client.exerciseCompletionRate === null
+                        ? '—'
+                        : `${client.exerciseCompletionRate}% (${client.completedExerciseCount}/${client.trackedExerciseCount})`}
                     </td>
                     <td data-label="Sessions attended">
                       {client.trackedSessions
@@ -313,13 +342,13 @@ const Progress = () => {
                       <span className={`progress-badge ${
                         client.needsMotivation
                           ? 'progress-needs-motivation'
-                          : client.attendanceRate === null
+                          : client.attendanceRate === null && client.exerciseCompletionRate === null
                             ? 'progress-no-data'
                             : 'progress-on-track'
                       }`}>
                         {client.needsMotivation
                           ? 'Needs motivation'
-                          : client.attendanceRate === null
+                          : client.attendanceRate === null && client.exerciseCompletionRate === null
                             ? 'No data'
                             : 'On track'}
                       </span>

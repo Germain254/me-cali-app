@@ -167,12 +167,17 @@ const getDashboardData = () => {
   };
 };
 
-const getRoutineDate = (routine) => {
+const getRoutineDates = (routine) => {
   const monday = parseDateValue(routine.weekStart);
-  const weekdayIndex = WEEKDAYS.indexOf(routine.dayOfWeek);
-  if (!monday || weekdayIndex < 0) return '';
-  monday.setDate(monday.getDate() + weekdayIndex);
-  return formatDateValue(monday);
+  if (!monday) return [];
+  const days = routine.daysOfWeek || (routine.dayOfWeek ? [routine.dayOfWeek] : []);
+  return days.flatMap((day) => {
+    const weekdayIndex = WEEKDAYS.indexOf(day);
+    if (weekdayIndex < 0) return [];
+    const date = new Date(monday);
+    date.setDate(date.getDate() + weekdayIndex);
+    return [formatDateValue(date)];
+  });
 };
 
 const getDashboardOverview = (data, today) => {
@@ -231,9 +236,9 @@ const getDashboardOverview = (data, today) => {
     })
   );
 
-  const sessionsThisWeek = data.routines.filter(
-    (routine) => routine.weekStart === getWeekMonday(parseDateValue(today))
-  ).length;
+  const sessionsThisWeek = data.routines
+    .filter((routine) => routine.weekStart === getWeekMonday(parseDateValue(today)))
+    .reduce((count, routine) => count + getRoutineDates(routine).length, 0);
 
   return {
     activeClients,
@@ -347,15 +352,14 @@ const Dashboard = () => {
     };
 
     dashboardData.routines.forEach((routine) => {
-      const date = getRoutineDate(routine);
-      if (date) {
+      getRoutineDates(routine).forEach((date) => {
         addEvent(date, {
-          id: `routine-${routine.id}`,
+          id: `routine-${routine.id}-${date}`,
           type: 'routine',
           title: routine.title,
           detail: routine.clientName,
         });
-      }
+      });
     });
     dashboardData.attendance.forEach((record) => {
       addEvent(record.date, {

@@ -5,10 +5,12 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import Signin from './Pages/Signinpage';
 import Signup from './Pages/Signuppage';
 import AuthenticatedDashboard from './Components/AuthenticatedDashboard';
+import UpdatePrompt from './Components/UpdatePrompt';
 
 function App() {
   return (
     <div className="App">
+      <UpdatePrompt enabled={process.env.NODE_ENV === 'production'} />
       <header className="App-header">
         <Router>
           <Routes>

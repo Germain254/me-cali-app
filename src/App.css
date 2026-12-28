@@ -1297,6 +1297,90 @@ p{
   margin: 0 0 6px;
 }
 
+.routine-days-fieldset {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #365343;
+  border-radius: 9px;
+}
+
+.routine-days-fieldset legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0 5px;
+  color: #dce8df;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.routine-days-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.routine-days-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #dce8df;
+  font-size: 13px;
+}
+
+.routine-days-options input {
+  min-height: auto;
+  accent-color: #31b979;
+}
+
+.routine-inline-exercise {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.routine-inline-exercise label {
+  display: grid;
+  gap: 7px;
+}
+
+.routine-inline-exercise .attendance-alert {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.app-update-prompt {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid #58d99b;
+  border-radius: 10px;
+  background: #10251a;
+  color: #eff8f1;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
+}
+
+.app-update-prompt button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: #31b979;
+  color: #07180f;
+  font-weight: 700;
+}
+
 .routine-video-warning {
   grid-column: 1 / -1;
   padding: 13px 15px;
@@ -3596,7 +3680,13 @@ p{
   border-color: #d8e3da;
 }
 
+#dashboard.theme-light .routine-days-fieldset {
+  border-color: #d8e3da;
+}
+
 #dashboard.theme-light .routine-exercise-fieldset legend,
+#dashboard.theme-light .routine-days-fieldset legend,
+#dashboard.theme-light .routine-days-options label,
 #dashboard.theme-light .routine-exercise-search,
 #dashboard.theme-light .routine-exercise-result strong,
 #dashboard.theme-light .routine-selected-exercise-heading strong {
@@ -3612,6 +3702,16 @@ p{
 #dashboard.theme-light .routine-selected-exercise-heading small,
 #dashboard.theme-light .routine-exercise-empty {
   color: #65796a;
+}
+
+#dashboard.theme-light .routine-inline-exercise {
+  border-color: #e0e8e1;
+}
+
+#dashboard.theme-light .app-update-prompt {
+  border-color: #198754;
+  background: #f8fbf8;
+  color: #263d2e;
 }
 
 #dashboard.theme-light .routine-selected-exercises h3 {

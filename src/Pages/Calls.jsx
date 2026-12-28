@@ -16,6 +16,7 @@ const ROUTINE_SECTIONS = [
   { id: 'main', title: 'Main routine' },
   { id: 'stretches', title: 'Stretches' },
 ];
+const getRoutineDays = (routine) => routine.daysOfWeek || (routine.dayOfWeek ? [routine.dayOfWeek] : []);
 
 const getTodayValues = () => {
   const date = new Date();
@@ -126,7 +127,7 @@ const Calls = () => {
       .filter((routine) => routine.clientId === selectedClientId)
       .sort((a, b) =>
         (a.weekStart || '').localeCompare(b.weekStart || '') ||
-        WEEKDAYS.indexOf(a.dayOfWeek) - WEEKDAYS.indexOf(b.dayOfWeek) ||
+        WEEKDAYS.indexOf(getRoutineDays(a)[0]) - WEEKDAYS.indexOf(getRoutineDays(b)[0]) ||
         a.title.localeCompare(b.title)
       ),
     [callData.routines, selectedClientId]
@@ -154,7 +155,7 @@ const Calls = () => {
 
   useEffect(() => {
     const todayRoutine = clientRoutines.find(
-      (routine) => routine.weekStart === today.weekStart && routine.dayOfWeek === today.dayOfWeek
+      (routine) => routine.weekStart === today.weekStart && getRoutineDays(routine).includes(today.dayOfWeek)
     );
     if (clientRoutines.some((routine) => routine.id === selectedRoutineId)) return;
     setSelectedRoutineId(todayRoutine?.id || clientRoutines[0]?.id || '');
@@ -178,8 +179,20 @@ const Calls = () => {
       return;
     }
 
+    const exercises = routineExercises.map((exercise, index) => ({
+      exerciseId: exercise.exerciseId || '',
+      name: exercise.name || 'Exercise',
+      completed: Boolean(completedExercises[`${selectedRoutineId}-${exercise.exerciseId || index}`]),
+    }));
+    const sessionProgress = selectedRoutine ? {
+      routineId: selectedRoutine.id,
+      routineTitle: selectedRoutine.title,
+      exercises,
+    } : null;
     const updatedBookings = callData.bookings.map((item) =>
-      item.id === booking.id ? { ...item, status: 'awaiting-attendance' } : item
+      item.id === booking.id
+        ? { ...item, status: 'awaiting-attendance', sessionProgress }
+        : item
     );
     try {
       const pendingSave = saveAppData(CALL_BOOKINGS_STORAGE_KEY, updatedBookings);
@@ -212,6 +225,7 @@ const Calls = () => {
       status: attendanceStatus,
       notes: attendanceNotes.trim(),
       callBookingId: attendanceBooking.id,
+      sessionProgress: attendanceBooking.sessionProgress || null,
     };
     const nextAttendance = existing
       ? callData.attendance.map((record) => (record.id === existing.id ? attendanceRecord : record))
@@ -450,7 +464,7 @@ const Calls = () => {
                 {clientRoutines.length ? (
                   clientRoutines.map((routine) => (
                     <option value={routine.id} key={routine.id}>
-                      {routine.title} · {routine.dayOfWeek || 'Day not set'}
+                      {routine.title} · {getRoutineDays(routine).join(', ') || 'Day not set'}
                     </option>
                   ))
                 ) : (
@@ -465,7 +479,7 @@ const Calls = () => {
               <div className="calls-routine-summary">
                 <div>
                   <strong>{selectedRoutine.title}</strong>
-                  <span>{selectedRoutine.dayOfWeek || 'Day not set'}{selectedRoutine.weekStart ? ` · Week of ${selectedRoutine.weekStart}` : ''}</span>
+                  <span>{getRoutineDays(selectedRoutine).join(', ') || 'Day not set'}{selectedRoutine.weekStart ? ` · Week of ${selectedRoutine.weekStart}` : ''}</span>
                 </div>
                 <span className="calls-completion-count">
                   {doneCount}/{routineExercises.length}
