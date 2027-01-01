@@ -6,9 +6,11 @@ const {
   downloadProgressReportPdf,
   downloadWeeklySchedulePdf,
 } = require('./pdfDocuments');
+const wrappedPdfContent = new Map();
 
 beforeEach(() => {
   jsPDF.mockReset();
+  wrappedPdfContent.clear();
   jsPDF.mockImplementation(function mockPdfDocument() {
     let pageCount = 1;
     Object.assign(this, {
@@ -27,7 +29,7 @@ beforeEach(() => {
       setLineWidth: jest.fn(),
       roundedRect: jest.fn(),
       line: jest.fn(),
-      splitTextToSize: jest.fn((text) => [String(text)]),
+      splitTextToSize: jest.fn((text) => wrappedPdfContent.get(String(text)) || [String(text)]),
       text: jest.fn(),
       save: jest.fn(),
     });
@@ -61,6 +63,38 @@ test('builds a KES payment receipt with the provided client comment', async () =
   expect(doc.save).toHaveBeenCalledWith('payment-receipt-jamie-park-2026-10-20.pdf');
 });
 
+test('continues a payment receipt note onto additional branded pages', async () => {
+  const comment = 'A long note that needs several printed pages.';
+  wrappedPdfContent.set(
+    comment,
+    Array.from({ length: 120 }, (_, index) => `Note line ${index + 1}`)
+  );
+  await downloadPaymentReceiptPdf({
+    payment: {
+      id: 'payment-long-note',
+      amount: '1000',
+      datePaid: '2026-10-20',
+      paymentMethod: 'M-Pesa',
+    },
+    clientName: 'Jamie Park',
+    remainingBalance: 0,
+    comment,
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+  expect(doc.addImage.mock.calls.length).toBeGreaterThan(2);
+  expect(doc.text.mock.calls.some(([text]) =>
+    Array.isArray(text) && text.includes('Note line 120')
+  )).toBe(true);
+  expect(doc.text).toHaveBeenCalledWith(
+    `Page 1 of ${doc.getNumberOfPages()}`,
+    192,
+    287,
+    { align: 'right' }
+  );
+});
+
 test('builds a client progress report PDF with its report period', async () => {
   await downloadProgressReportPdf({
     clientName: 'Jamie Park',
@@ -92,6 +126,38 @@ test('builds a client progress report PDF with its report period', async () => {
     expect.any(Number)
   );
   expect(doc.save).toHaveBeenCalledWith('progress-report-jamie-park-2026-10-01-to-2026-10-31.pdf');
+});
+
+test('continues progress report content onto additional pages', async () => {
+  const skills = 'Long skills and movement quality section.';
+  wrappedPdfContent.set(
+    skills,
+    Array.from({ length: 100 }, (_, index) => `Skill line ${index + 1}`)
+  );
+  await downloadProgressReportPdf({
+    clientName: 'Jamie Park',
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    trainingFocus: 'Core strength',
+    sessionsCompleted: 3,
+    areasOfGrowth: 'Endurance',
+    skillsAndMovementQuality: skills,
+    recommendations: 'Progressively increase repetitions.',
+    attendanceRate: 75,
+    comment: 'Keep up the good work.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+  expect(doc.text.mock.calls.some(([text]) =>
+    Array.isArray(text) && text.includes('Skill line 100')
+  )).toBe(true);
+  expect(doc.text).toHaveBeenCalledWith(
+    `Page 1 of ${doc.getNumberOfPages()}`,
+    192,
+    287,
+    { align: 'right' }
+  );
 });
 
 test('builds a weekly schedule PDF from the selected client routines', async () => {
@@ -133,4 +199,32 @@ test('builds a weekly schedule PDF from the selected client routines', async () 
   expect(doc.text).toHaveBeenCalledWith('Page 1 of 2', 192, 287, { align: 'right' });
   expect(doc.text).toHaveBeenCalledWith('Page 2 of 2', 192, 287, { align: 'right' });
   expect(doc.save).toHaveBeenCalledWith('weekly-schedule-jamie-park-2026-10-26.pdf');
+});
+
+test('continues a long single-day routine onto additional pages', async () => {
+  await downloadWeeklySchedulePdf({
+    clientName: 'Jamie Park',
+    weekStart: '2026-10-26',
+    routines: [{
+      title: 'Long strength session',
+      dayOfWeek: 'Monday',
+      exercises: Array.from({ length: 100 }, (_, index) => ({
+        name: `Exercise ${index + 1}`,
+        sets: '3',
+        reps: '10',
+        section: 'main',
+      })),
+    }],
+    comment: 'Rest well between sessions.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+  expect(doc.text.mock.calls.some(([text]) => String(text).includes('Exercise 100'))).toBe(true);
+  expect(doc.text).toHaveBeenCalledWith(
+    `Page 1 of ${doc.getNumberOfPages()}`,
+    192,
+    287,
+    { align: 'right' }
+  );
 });
