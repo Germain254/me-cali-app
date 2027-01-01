@@ -21,34 +21,34 @@ beforeEach(() => {
   localStorage.setItem('calisthenics-attendance-records', '[]');
 });
 
-test('shows the progress page when selecting Progress from the dashboard', () => {
+test('shows the progress page when selecting Progress from the dashboard', async () => {
   render(<Dashboard />);
 
   const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
   fireEvent.click(within(navigation).getByRole('button', { name: 'Progress' }));
 
-  expect(screen.getByRole('heading', { name: 'Client Progress' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Client Progress' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Motivation notifications' })).toBeInTheDocument();
 });
 
-test('opens the client coaching call workspace from navigation', () => {
+test('opens the client coaching call workspace from navigation', async () => {
   render(<Dashboard />);
 
   const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
   fireEvent.click(within(navigation).getByRole('button', { name: 'Calls' }));
 
-  expect(screen.getByRole('heading', { name: 'Client sessions' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Client sessions' })).toBeInTheDocument();
   expect(within(navigation).getByRole('button', { name: 'Calls' }))
     .toHaveAttribute('aria-current', 'page');
 });
 
-test('opens the call booking section from navigation', () => {
+test('opens the call booking section from navigation', async () => {
   render(<Dashboard />);
 
   const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
   fireEvent.click(within(navigation).getByRole('button', { name: 'Book calls' }));
 
-  expect(screen.getByRole('heading', { name: 'Call bookings' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Call bookings' })).toBeInTheDocument();
   expect(within(navigation).getByRole('button', { name: 'Book calls' }))
     .toHaveAttribute('aria-current', 'page');
 });
@@ -60,18 +60,18 @@ test('does not expose client portal navigation', () => {
   expect(within(navigation).queryByRole('button', { name: 'Client portal' })).not.toBeInTheDocument();
 });
 
-test('renders page content without adding a duplicate dashboard heading', () => {
+test('renders page content without adding a duplicate dashboard heading', async () => {
   render(<Dashboard />);
 
   const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
   fireEvent.click(within(navigation).getByRole('button', { name: 'Clients' }));
 
-  expect(screen.getAllByRole('heading', { name: 'Clients' })).toHaveLength(1);
+  expect(await screen.findAllByRole('heading', { name: 'Clients' })).toHaveLength(1);
   expect(within(navigation).getByRole('button', { name: 'Clients' }))
     .toHaveAttribute('aria-current', 'page');
 });
 
-test('opens settings with the current profile and applies a saved theme', () => {
+test('opens settings with the current profile and applies a saved theme', async () => {
   localStorage.setItem('Name', 'Jordan Lee');
   localStorage.setItem('Email', 'jordan@example.com');
   render(<Dashboard />);
@@ -79,7 +79,7 @@ test('opens settings with the current profile and applies a saved theme', () => 
   const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
   fireEvent.click(within(navigation).getByRole('button', { name: 'User Settings' }));
 
-  expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
   expect(screen.getByLabelText('Name')).toHaveValue('Jordan Lee');
   expect(screen.getByLabelText('Contact email')).toHaveValue('jordan@example.com');
 
@@ -174,7 +174,7 @@ test('summarizes payment, attendance, and routine reminders from saved records',
   expect(screen.getByText('Strength session')).toBeInTheDocument();
 });
 
-test('shows a booked call in the dashboard calendar and call reminders', () => {
+test('shows a booked call in the dashboard calendar and call reminders', async () => {
   const date = new Date();
   const todayValue = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   localStorage.setItem('calisthenics-call-bookings', JSON.stringify([
@@ -198,10 +198,10 @@ test('shows a booked call in the dashboard calendar and call reminders', () => {
   expect(screen.getByText('14:30 · Booked')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'View call bookings' }));
-  expect(screen.getByRole('heading', { name: 'Call bookings' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Call bookings' })).toBeInTheDocument();
 });
 
-test('notifies the dashboard when a finished call still needs attendance', () => {
+test('notifies the dashboard when a finished call still needs attendance', async () => {
   const date = new Date();
   const todayValue = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   localStorage.setItem('calisthenics-call-bookings', JSON.stringify([
@@ -219,6 +219,6 @@ test('notifies the dashboard when a finished call still needs attendance', () =>
 
   expect(screen.getByText('Log call attendance · Jamie Park')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Log attendance' }));
-  expect(screen.getByRole('heading', { name: 'Attendance to log' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Attendance to log' })).toBeInTheDocument();
   expect(screen.getByText('Jamie Park')).toBeInTheDocument();
 });

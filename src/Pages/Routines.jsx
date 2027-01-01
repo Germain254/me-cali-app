@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../Components/Icon';
 import ClientPdfDialog from '../Components/ClientPdfDialog';
 import { saveAppData } from './localData';
-import { downloadWeeklySchedulePdf } from './pdfDocuments';
 
 const ROUTINE_STORAGE_KEY = 'calisthenics-routines';
 const CLIENT_STORAGE_KEY = 'calisthenics-client-records';
@@ -1022,7 +1021,10 @@ const Routines = () => {
           documentName="weekly workout schedule"
           initialComment="Follow the plan at your own pace, and reach out if you have any questions."
           onCancel={() => setPdfRequest(null)}
-          onDownload={(comment) => downloadWeeklySchedulePdf({ ...pdfRequest, comment })}
+          onDownload={async (comment) => {
+            const { downloadWeeklySchedulePdf } = await import('./pdfDocuments');
+            return downloadWeeklySchedulePdf({ ...pdfRequest, comment });
+          }}
         />
       )}
     </main>

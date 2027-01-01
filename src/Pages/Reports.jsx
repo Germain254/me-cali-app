@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Icon from '../Components/Icon';
 import ClientPdfDialog from '../Components/ClientPdfDialog';
-import { downloadProgressReportPdf } from './pdfDocuments';
 
 const STORAGE_KEYS = {
   clients: 'calisthenics-client-records',
@@ -87,15 +86,10 @@ const formatAmount = (value) =>
 const getClientName = (payment, clients) =>
   clients.find((client) => client.id === payment.clientId)?.name || payment.clientName;
 
-const getMonthlyPaymentStatus = (client, payments, month) => {
+const getMonthlyPaymentStatus = (client, paymentsByClient) => {
   const fee = Number(client.monthlyFee) || 0;
-  const paid = payments
-    .filter((payment) => {
-      if (payment.datePaid.slice(0, 7) !== month) return false;
-      if (payment.clientId) return payment.clientId === client.id;
-      return payment.clientName.toLocaleLowerCase() === client.name.toLocaleLowerCase();
-    })
-    .reduce((total, payment) => total + Number(payment.amount), 0);
+  const paid = (paymentsByClient.get(`id:${client.id}`) || 0) +
+    (paymentsByClient.get(`name:${client.name.toLocaleLowerCase()}`) || 0);
   const balance = Math.max(fee - paid, 0);
   const status = fee <= 0
     ? 'No monthly fee'
@@ -147,17 +141,27 @@ const generateReport = ({
       month: 'long',
     });
     const monthPayments = data.payments
-      .filter((payment) => payment.datePaid.slice(0, 7) === month)
       .filter((payment) =>
-        clientId === 'all' ||
-        payment.clientId === clientId ||
-        (!payment.clientId && payment.clientName.toLocaleLowerCase() === clients[0]?.name.toLocaleLowerCase())
+        payment.datePaid.slice(0, 7) === month && (
+          clientId === 'all' ||
+          payment.clientId === clientId ||
+          (!payment.clientId &&
+            payment.clientName.toLocaleLowerCase() === clients[0]?.name.toLocaleLowerCase())
+        )
       )
       .sort((a, b) => a.datePaid.localeCompare(b.datePaid));
     const activeClients = clients.filter((client) => (client.status || 'Active') === 'Active');
+    const paymentsByClient = new Map();
+    data.payments.forEach((payment) => {
+      if (payment.datePaid.slice(0, 7) !== month) return;
+      const key = payment.clientId
+        ? `id:${payment.clientId}`
+        : `name:${payment.clientName.toLocaleLowerCase()}`;
+      paymentsByClient.set(key, (paymentsByClient.get(key) || 0) + Number(payment.amount));
+    });
     const billing = activeClients.map((client) => ({
       client,
-      ...getMonthlyPaymentStatus(client, data.payments, month),
+      ...getMonthlyPaymentStatus(client, paymentsByClient),
     }));
     const billable = billing.filter((item) => item.fee > 0);
     const expected = billable.reduce((total, item) => total + item.fee, 0);
@@ -197,14 +201,20 @@ const generateReport = ({
       lines.push('No payment transactions recorded for this period.');
     }
   } else if (type === 'progress') {
+    const clientNames = new Set(clients.map((client) => client.name.toLocaleLowerCase()));
     const periodAttendance = data.attendance.filter(
       (record) => isInPeriod(record.date, startDate, endDate) &&
-        clients.some((client) => client.name.toLocaleLowerCase() === record.clientName.toLocaleLowerCase())
+        clientNames.has(record.clientName.toLocaleLowerCase())
     );
+    const attendanceByClient = new Map();
+    periodAttendance.forEach((record) => {
+      const key = record.clientName.toLocaleLowerCase();
+      const records = attendanceByClient.get(key) || [];
+      records.push(record);
+      attendanceByClient.set(key, records);
+    });
     const progressRows = clients.map((client) => {
-      const records = periodAttendance.filter(
-        (record) => record.clientName.toLocaleLowerCase() === client.name.toLocaleLowerCase()
-      );
+      const records = attendanceByClient.get(client.name.toLocaleLowerCase()) || [];
       const trackable = records.filter((record) => record.status !== 'Excused');
       const attended = trackable.filter((record) => ['Present', 'Late'].includes(record.status)).length;
       const rate = trackable.length ? Math.round((attended / trackable.length) * 100) : null;
@@ -314,10 +324,15 @@ const generateReport = ({
         (clientId === 'all' || clients[0]?.name.toLocaleLowerCase() === record.clientName.toLocaleLowerCase())
       )
       .sort((a, b) => a.date.localeCompare(b.date) || a.clientName.localeCompare(b.clientName));
-    const counts = ['Present', 'Late', 'Absent', 'Excused'].map((status) => ({
-      status,
-      count: records.filter((record) => record.status === status).length,
-    }));
+    const attendanceCounts = new Map(
+      ['Present', 'Late', 'Absent', 'Excused'].map((status) => [status, 0])
+    );
+    records.forEach((record) => {
+      if (attendanceCounts.has(record.status)) {
+        attendanceCounts.set(record.status, attendanceCounts.get(record.status) + 1);
+      }
+    });
+    const counts = [...attendanceCounts].map(([status, count]) => ({ status, count }));
     lines.push(
       `Period: ${formatDate(startDate)} – ${formatDate(endDate)}`,
       '',
@@ -655,7 +670,10 @@ const Reports = () => {
           documentName="progress report"
           initialComment="Thank you for your continued commitment to your training."
           onCancel={() => setPdfRequest(null)}
-          onDownload={(comment) => downloadProgressReportPdf({ ...pdfRequest, comment })}
+          onDownload={async (comment) => {
+            const { downloadProgressReportPdf } = await import('./pdfDocuments');
+            return downloadProgressReportPdf({ ...pdfRequest, comment });
+          }}
         />
       )}
     </main>
