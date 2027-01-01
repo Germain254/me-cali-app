@@ -4,6 +4,7 @@ import signatureAsset from '../assets/aspect-signature.png';
 
 const PAGE_WIDTH = 210;
 const CONTENT_BOTTOM = 274;
+const LINE_HEIGHT_FACTOR = 1.25;
 const MARGIN = 18;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
 const COLORS = {
@@ -19,6 +20,8 @@ const EXERCISE_SECTIONS = [
   { id: 'main', title: 'Main routine' },
   { id: 'stretches', title: 'Stretches' },
 ];
+
+const getLineHeight = (fontSize) => (fontSize * 25.4 * LINE_HEIGHT_FACTOR) / 72 + 0.35;
 
 const loadImage = (src) => new Promise((resolve, reject) => {
   const image = new Image();
@@ -42,7 +45,7 @@ const drawBrandHeader = (doc, logo, title) => {
 const addBrandedPage = (doc, logo, title) => {
   doc.addPage();
   drawBrandHeader(doc, logo, title);
-  return 48;
+  return 52;
 };
 
 const addPageNumbers = (doc) => {
@@ -62,9 +65,10 @@ const createDocument = async (title, { includeSignature = true } = {}) => {
     includeSignature ? loadImage(signatureAsset) : Promise.resolve(null),
   ]);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setLineHeightFactor(LINE_HEIGHT_FACTOR);
   doc.setProperties({ title, author: 'Aspect Calisthenics' });
   drawBrandHeader(doc, logo, title);
-  return { doc, logo, signature, y: 48 };
+  return { doc, logo, signature, y: 52 };
 };
 
 const formatDate = (dateValue) => {
@@ -78,11 +82,16 @@ const formatDate = (dateValue) => {
 const drawInfoCards = (doc, first, second, y, height = 22, { logo, documentTitle } = {}) => {
   const gap = 5;
   const width = (CONTENT_WIDTH - gap) / 2;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
   const cards = [first, second].map((item) => ({
     item,
     lines: doc.splitTextToSize(String(item.value || 'Not recorded'), width - 8),
   }));
-  const cardHeight = Math.max(height, ...cards.map(({ lines }) => lines.length * 4 + 14));
+  const cardHeight = Math.max(
+    height,
+    ...cards.map(({ lines }) => lines.length * getLineHeight(11) + 17)
+  );
   if (y + cardHeight + 9 > CONTENT_BOTTOM) {
     y = addBrandedPage(doc, logo, documentTitle);
   }
@@ -98,7 +107,7 @@ const drawInfoCards = (doc, first, second, y, height = 22, { logo, documentTitle
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(11);
     doc.setTextColor(...COLORS.dark);
-    doc.text(lines, x + 4, y + 13);
+    doc.text(lines, x + 4, y + 14);
   });
   return y + cardHeight + 9;
 };
@@ -108,7 +117,7 @@ const drawSectionHeading = (doc, text, y) => {
   doc.setFontSize(8);
   doc.setTextColor(...COLORS.grey);
   doc.text(text.toLocaleUpperCase(), MARGIN, y);
-  return y + 6;
+  return y + 7;
 };
 
 const drawDetailRows = (
@@ -120,28 +129,31 @@ const drawDetailRows = (
   const labelWidth = 52;
   rows.forEach((row, index) => {
     const isLast = index === rows.length - 1 && highlightLast;
-    doc.setFontSize(isLast ? 10 : 9.5);
+    const fontSize = isLast ? 10 : 9.5;
+    doc.setFont('helvetica', isLast ? 'bold' : 'normal');
+    doc.setFontSize(fontSize);
     const valueLines = doc.splitTextToSize(
       String(row.value ?? 'Not recorded'),
       CONTENT_WIDTH - labelWidth - 4
     );
+    const lineHeight = getLineHeight(fontSize);
     let lineIndex = 0;
     while (lineIndex < valueLines.length) {
-      if (y + 9 > CONTENT_BOTTOM) y = addBrandedPage(doc, logo, documentTitle);
-      const linesPerPage = Math.floor((CONTENT_BOTTOM - y - 5) / 4.2);
+      if (y + 12 > CONTENT_BOTTOM) y = addBrandedPage(doc, logo, documentTitle);
+      const linesPerPage = Math.floor((CONTENT_BOTTOM - y - 7) / lineHeight);
       if (linesPerPage < 1) {
         y = addBrandedPage(doc, logo, documentTitle);
         continue;
       }
       const pageLines = valueLines.slice(lineIndex, lineIndex + linesPerPage);
-      const rowHeight = Math.max(isLast ? 12 : 9, pageLines.length * 4.2 + 5);
+      const rowHeight = Math.max(isLast ? 13 : 11, pageLines.length * lineHeight + 7);
       if (isLast) {
         doc.setFillColor(...COLORS.light);
         doc.setDrawColor(...COLORS.border);
         doc.roundedRect(MARGIN, y - 5, CONTENT_WIDTH, rowHeight, 1, 1, 'FD');
       } else {
         doc.setDrawColor(...COLORS.border);
-        doc.line(MARGIN, y + rowHeight - 2, PAGE_WIDTH - MARGIN, y + rowHeight - 2);
+        doc.line(MARGIN, y + rowHeight - 1, PAGE_WIDTH - MARGIN, y + rowHeight - 1);
       }
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(isLast ? 10 : 9);
@@ -168,12 +180,12 @@ const drawTextBox = (doc, title, content, y, { accent = false, logo, documentTit
     String(content || 'Not provided'),
     CONTENT_WIDTH - 8
   );
-  const lineHeight = 4.4;
+  const lineHeight = getLineHeight(accent ? 10.5 : 9.5);
   let start = 0;
   let continued = false;
 
   while (start < lines.length) {
-    if (y + 19 > CONTENT_BOTTOM) y = addBrandedPage(doc, logo, documentTitle);
+    if (y + 26 > CONTENT_BOTTOM) y = addBrandedPage(doc, logo, documentTitle);
     y = drawSectionHeading(doc, continued ? `${title} (continued)` : title, y);
     const linesPerPage = Math.floor((CONTENT_BOTTOM - y - 8) / lineHeight);
     if (linesPerPage < 1) {
@@ -182,15 +194,15 @@ const drawTextBox = (doc, title, content, y, { accent = false, logo, documentTit
       continue;
     }
     const pageLines = lines.slice(start, start + linesPerPage);
-    const height = Math.max(13, pageLines.length * lineHeight + 8);
+    const height = Math.max(14, pageLines.length * lineHeight + 8);
     doc.setFillColor(...COLORS.light);
     doc.setDrawColor(...COLORS.border);
     doc.roundedRect(MARGIN, y, CONTENT_WIDTH, height, 1.5, 1.5, 'FD');
     doc.setTextColor(...(accent ? COLORS.teal : COLORS.dark));
     doc.setFont('helvetica', accent ? 'bold' : 'normal');
     doc.setFontSize(accent ? 10.5 : 9.5);
-    doc.text(pageLines, MARGIN + 4, y + 6);
-    y += height + 7;
+    doc.text(pageLines, MARGIN + 5, y + 6);
+    y += height + 5;
     start += pageLines.length;
     if (start < lines.length) {
       y = addBrandedPage(doc, logo, documentTitle);
@@ -201,7 +213,7 @@ const drawTextBox = (doc, title, content, y, { accent = false, logo, documentTit
 };
 
 const drawSignoff = (doc, signature, minY, { logo, documentTitle }) => {
-  if (minY > 232) minY = addBrandedPage(doc, logo, documentTitle);
+  if (minY > 243) minY = addBrandedPage(doc, logo, documentTitle);
   const y = Math.max(minY, 250);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
@@ -415,8 +427,8 @@ export const downloadWeeklySchedulePdf = async ({
         font: 'bold',
         fontSize: 8.5,
         color: COLORS.dark,
-        lineHeight: 3.6,
-        spacing: 1.2,
+        lineHeight: getLineHeight(8.5),
+        spacing: 2,
       });
 
       for (const section of EXERCISE_SECTIONS) {
@@ -431,8 +443,8 @@ export const downloadWeeklySchedulePdf = async ({
           font: 'bold',
           fontSize: 7.5,
           color: COLORS.teal,
-          lineHeight: 3.2,
-          spacing: 0,
+          lineHeight: getLineHeight(7.5),
+          spacing: 1.4,
         });
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
@@ -443,8 +455,8 @@ export const downloadWeeklySchedulePdf = async ({
             font: 'normal',
             fontSize: 8,
             color: COLORS.dark,
-            lineHeight: 3.5,
-            spacing: 0.4,
+            lineHeight: getLineHeight(8),
+            spacing: 0.8,
           });
         });
       }
@@ -455,7 +467,7 @@ export const downloadWeeklySchedulePdf = async ({
         font: 'italic',
         fontSize: 8,
         color: COLORS.grey,
-        lineHeight: 3.5,
+        lineHeight: getLineHeight(8),
         spacing: 0,
       });
     }
