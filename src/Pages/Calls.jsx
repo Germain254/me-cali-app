@@ -10,6 +10,7 @@ const CLIENT_STORAGE_KEY = 'calisthenics-client-records';
 const ROUTINE_STORAGE_KEY = 'calisthenics-routines';
 const ATTENDANCE_STORAGE_KEY = 'calisthenics-attendance-records';
 const ATTENDANCE_STATUSES = ['Present', 'Absent', 'Late', 'Excused'];
+const RESISTANCE_BAND_COLORS = ['Yellow', 'Red', 'Green', 'Blue', 'Black', 'Purple', 'Orange'];
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ROUTINE_SECTIONS = [
   { id: 'warmup', title: 'Warm-up' },
@@ -22,12 +23,13 @@ const getTodayValues = () => {
   const date = new Date();
   const day = (date.getDay() + 6) % 7;
   const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - day);
-  const month = String(monday.getMonth() + 1).padStart(2, '0');
+  const dateMonth = String(date.getMonth() + 1).padStart(2, '0');
+  const weekMonth = String(monday.getMonth() + 1).padStart(2, '0');
   const dateOfMonth = String(monday.getDate()).padStart(2, '0');
   return {
-    dateValue: `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`,
+    dateValue: `${date.getFullYear()}-${dateMonth}-${String(date.getDate()).padStart(2, '0')}`,
     dayOfWeek: WEEKDAYS[day],
-    weekStart: `${monday.getFullYear()}-${month}-${dateOfMonth}`,
+    weekStart: `${monday.getFullYear()}-${weekMonth}-${dateOfMonth}`,
     dateLabel: date.toLocaleDateString(undefined, {
       weekday: 'long',
       month: 'long',
@@ -113,6 +115,7 @@ const Calls = () => {
   const [attendanceNotes, setAttendanceNotes] = useState('');
   const [attendanceError, setAttendanceError] = useState('');
   const [completedExercises, setCompletedExercises] = useState({});
+  const [sessionExerciseValues, setSessionExerciseValues] = useState({});
   const today = useMemo(getTodayValues, []);
 
   const clients = useMemo(
@@ -164,12 +167,33 @@ const Calls = () => {
   const selectedClient = clients.find((client) => client.id === selectedClientId);
   const selectedRoutine = clientRoutines.find((routine) => routine.id === selectedRoutineId);
   const routineExercises = selectedRoutine?.exercises || [];
+  const getExerciseKey = (exercise, index) =>
+    `${selectedRoutineId}-${exercise.exerciseId || index}`;
+  const getSessionExerciseValues = (exercise, index) =>
+    sessionExerciseValues[getExerciseKey(exercise, index)] || {
+      sets: exercise.sets || '3',
+      reps: exercise.reps || '10',
+      weight: exercise.weight || '',
+      weightUnit: exercise.weightUnit || 'kg',
+      usesResistanceBand: Boolean(exercise.usesResistanceBand),
+      resistanceBandColor: exercise.resistanceBandColor || '',
+    };
+  const updateSessionExercise = (exercise, index, updates) => {
+    const key = getExerciseKey(exercise, index);
+    setSessionExerciseValues((current) => ({
+      ...current,
+      [key]: {
+        ...(current[key] || getSessionExerciseValues(exercise, index)),
+        ...updates,
+      },
+    }));
+  };
   const doneCount = routineExercises.filter(
-    (exercise, index) => completedExercises[`${selectedRoutineId}-${exercise.exerciseId || index}`]
+    (exercise, index) => completedExercises[getExerciseKey(exercise, index)]
   ).length;
 
   const toggleExercise = (exercise, index) => {
-    const key = `${selectedRoutineId}-${exercise.exerciseId || index}`;
+    const key = getExerciseKey(exercise, index);
     setCompletedExercises((current) => ({ ...current, [key]: !current[key] }));
   };
 
@@ -182,7 +206,9 @@ const Calls = () => {
     const exercises = routineExercises.map((exercise, index) => ({
       exerciseId: exercise.exerciseId || '',
       name: exercise.name || 'Exercise',
-      completed: Boolean(completedExercises[`${selectedRoutineId}-${exercise.exerciseId || index}`]),
+      section: exercise.section || 'main',
+      completed: Boolean(completedExercises[getExerciseKey(exercise, index)]),
+      ...getSessionExerciseValues(exercise, index),
     }));
     const sessionProgress = selectedRoutine ? {
       routineId: selectedRoutine.id,
@@ -262,6 +288,7 @@ const Calls = () => {
     setSelectedClientId(booking.clientId);
     setSelectedRoutineId('');
     setCompletedExercises({});
+    setSessionExerciseValues({});
     setSelectedCallId(booking.id);
     setCallError('');
   };
@@ -439,6 +466,7 @@ const Calls = () => {
                   setSelectedClientId(event.target.value);
                   setSelectedRoutineId('');
                   setCompletedExercises({});
+                  setSessionExerciseValues({});
                 }}
               >
                 {clients.length ? (
@@ -458,6 +486,7 @@ const Calls = () => {
                 onChange={(event) => {
                   setSelectedRoutineId(event.target.value);
                   setCompletedExercises({});
+                  setSessionExerciseValues({});
                 }}
                 disabled={!clientRoutines.length}
               >
@@ -498,41 +527,140 @@ const Calls = () => {
                       <h3>{section.title}</h3>
                       <ul>
                         {exercises.map(({ exercise, index }) => {
-                          const key = `${selectedRoutineId}-${exercise.exerciseId || index}`;
+                          const key = getExerciseKey(exercise, index);
                           const isComplete = Boolean(completedExercises[key]);
-                          const weight = exercise.weight
+                          const sessionValues = getSessionExerciseValues(exercise, index);
+                          const weight = sessionValues.weight
+                            ? `${sessionValues.weight} ${sessionValues.weightUnit}`
+                            : 'Bodyweight';
+                          const plannedWeight = exercise.weight
                             ? `${exercise.weight} ${exercise.weightUnit || 'kg'}`
                             : 'Bodyweight';
+                          const plannedBand = exercise.usesResistanceBand
+                            ? `${exercise.resistanceBandColor || 'Color not set'} resistance band`
+                            : 'No resistance band';
                           return (
                             <li className={isComplete ? 'complete' : ''} key={key}>
-                              <label className="calls-exercise-check">
-                                <input
-                                  type="checkbox"
-                                  checked={isComplete}
-                                  onChange={() => toggleExercise(exercise, index)}
-                                  aria-label={`Mark ${exercise.name} ${isComplete ? 'incomplete' : 'complete'}`}
-                                />
-                                <span className="calls-exercise-details">
-                                  <strong>{exercise.name}</strong>
-                                  <small>
-                                    {exercise.sets || '3'} sets × {getRepsLabel(exercise.reps)} · {weight}
-                                  </small>
-                                </span>
-                              </label>
-                              {exercise.videoId ? (
-                                <a
-                                  className="calls-exercise-video"
-                                  href={`https://www.youtube.com/watch?v=${exercise.videoId}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  aria-label={`Open ${exercise.name} demonstration video in a new tab`}
-                                >
-                                  <Icon name="play" size={15} />
-                                  Video
-                                </a>
-                              ) : (
-                                <span className="calls-no-video">No video</span>
-                              )}
+                              <div className="calls-exercise-main">
+                                <label className="calls-exercise-check">
+                                  <input
+                                    type="checkbox"
+                                    checked={isComplete}
+                                    onChange={() => toggleExercise(exercise, index)}
+                                    aria-label={`Mark ${exercise.name} ${isComplete ? 'incomplete' : 'complete'}`}
+                                  />
+                                  <span className="calls-exercise-details">
+                                    <strong>{exercise.name}</strong>
+                                    <small>
+                                      {sessionValues.sets} sets × {getRepsLabel(sessionValues.reps)} · {weight}
+                                    </small>
+                                    <small>
+                                      Routine: {exercise.sets || '3'} sets × {getRepsLabel(exercise.reps)} · {plannedWeight} · {plannedBand}
+                                    </small>
+                                  </span>
+                                </label>
+                                {exercise.videoId ? (
+                                  <a
+                                    className="calls-exercise-video"
+                                    href={`https://www.youtube.com/watch?v=${exercise.videoId}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    aria-label={`Open ${exercise.name} demonstration video in a new tab`}
+                                  >
+                                    <Icon name="play" size={15} />
+                                    Video
+                                  </a>
+                                ) : (
+                                  <span className="calls-no-video">No video</span>
+                                )}
+                              </div>
+                              <fieldset className="calls-exercise-log">
+                                <legend>Session log</legend>
+                                <div className="calls-exercise-log-fields">
+                                  <label>
+                                    Sets performed
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      aria-label={`Sets performed — ${exercise.name}`}
+                                      value={sessionValues.sets}
+                                      onChange={(event) =>
+                                        updateSessionExercise(exercise, index, { sets: event.target.value })
+                                      }
+                                    />
+                                  </label>
+                                  <label>
+                                    Reps / duration performed
+                                    <input
+                                      type="text"
+                                      aria-label={`Reps performed — ${exercise.name}`}
+                                      value={sessionValues.reps}
+                                      onChange={(event) =>
+                                        updateSessionExercise(exercise, index, { reps: event.target.value })
+                                      }
+                                    />
+                                  </label>
+                                  <label>
+                                    Weight used
+                                    <span className="calls-exercise-weight-input">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        aria-label={`Weight used — ${exercise.name}`}
+                                        value={sessionValues.weight}
+                                        onChange={(event) =>
+                                          updateSessionExercise(exercise, index, { weight: event.target.value })
+                                        }
+                                      />
+                                      <select
+                                        aria-label={`Weight unit used — ${exercise.name}`}
+                                        value={sessionValues.weightUnit}
+                                        onChange={(event) =>
+                                          updateSessionExercise(exercise, index, { weightUnit: event.target.value })
+                                        }
+                                      >
+                                        <option value="kg">kg</option>
+                                        <option value="lb">lb</option>
+                                      </select>
+                                    </span>
+                                  </label>
+                                  <label className="calls-exercise-band-choice">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Used resistance band — ${exercise.name}`}
+                                      checked={sessionValues.usesResistanceBand}
+                                      onChange={(event) => updateSessionExercise(exercise, index, {
+                                        usesResistanceBand: event.target.checked,
+                                        resistanceBandColor: event.target.checked
+                                          ? sessionValues.resistanceBandColor
+                                          : '',
+                                      })}
+                                    />
+                                    Used a resistance band
+                                  </label>
+                                  {sessionValues.usesResistanceBand && (
+                                    <label>
+                                      Resistance band used
+                                      <select
+                                        aria-label={`Resistance band used — ${exercise.name}`}
+                                        value={sessionValues.resistanceBandColor}
+                                        onChange={(event) => updateSessionExercise(
+                                          exercise,
+                                          index,
+                                          { resistanceBandColor: event.target.value }
+                                        )}
+                                      >
+                                        <option value="">Color not set</option>
+                                        {RESISTANCE_BAND_COLORS.map((color) => (
+                                          <option key={color} value={color}>{color}</option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  )}
+                                </div>
+                              </fieldset>
                             </li>
                           );
                         })}

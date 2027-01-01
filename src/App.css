@@ -1230,6 +1230,47 @@ p{
   font-weight: 700;
 }
 
+.routine-reorder-hint {
+  margin: -5px 0 0;
+  color: #aebfb4;
+  font-size: 11px;
+}
+
+.routine-selected-exercise {
+  transition: border-color 120ms ease, opacity 120ms ease;
+}
+
+.routine-selected-exercise.routine-exercise-dragging {
+  border-color: #58d99b;
+  opacity: 0.6;
+}
+
+.routine-selected-exercise-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.routine-reorder-button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #8de5b5;
+  cursor: grab;
+  font: inherit;
+  font-size: 11px;
+}
+
+.routine-reorder-button:active {
+  cursor: grabbing;
+}
+
+.routine-reorder-button:focus-visible {
+  outline: 2px solid #58d99b;
+  outline-offset: 3px;
+}
+
 .routine-exercise-empty {
   margin: 0;
   color: #aebfb4;
@@ -3718,6 +3759,14 @@ p{
   color: #405748;
 }
 
+#dashboard.theme-light .routine-reorder-hint {
+  color: #65796a;
+}
+
+#dashboard.theme-light .routine-reorder-button {
+  color: #176b43;
+}
+
 #dashboard.theme-light .attendance-table {
   color: #263d2e;
 }
@@ -4188,14 +4237,20 @@ p{
 }
 
 .calls-exercise-section li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.025);
+}
+
+.calls-exercise-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .calls-exercise-section li.complete {
@@ -4240,6 +4295,90 @@ p{
   color: #91a99a;
   font-size: 10px;
   line-height: 1.4;
+}
+
+.calls-exercise-log {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 7px;
+}
+
+.calls-exercise-log legend {
+  width: auto;
+  margin: 0;
+  padding: 0 4px;
+  color: #91a99a;
+  font-size: 10px;
+}
+
+.calls-exercise-log-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.calls-exercise-log-fields > label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #b8c9be;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.calls-exercise-log-fields input,
+.calls-exercise-log-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid #365343;
+  border-radius: 6px;
+  background: #10251a;
+  color: #eff8f1;
+  font: inherit;
+  font-size: 11px;
+}
+
+.calls-exercise-weight-input {
+  display: flex;
+  gap: 4px;
+}
+
+.calls-exercise-weight-input select {
+  width: 52px;
+  flex: 0 0 52px;
+}
+
+.calls-exercise-log-fields > .calls-exercise-band-choice {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 7px;
+}
+
+.calls-exercise-band-choice input {
+  width: 15px;
+  min-height: 15px;
+  accent-color: #31b979;
+}
+
+#dashboard.theme-light .calls-exercise-log {
+  border-color: #e0e8e1;
+}
+
+#dashboard.theme-light .calls-exercise-log legend,
+#dashboard.theme-light .calls-exercise-log-fields > label {
+  color: #65796a;
+}
+
+#dashboard.theme-light .calls-exercise-log-fields input,
+#dashboard.theme-light .calls-exercise-log-fields select {
+  border-color: #c7d6ca;
+  background: #fbfdfb;
+  color: #21382a;
 }
 
 .calls-exercise-section li.complete .calls-exercise-details strong {
@@ -4347,6 +4486,25 @@ p{
 #dashboard.theme-light .calls-exercise-section li.complete {
   border-color: #cae5d1;
   background: #eff8f1;
+}
+
+.progress-workout {
+  min-width: 230px;
+  font-size: 12px;
+}
+
+.progress-workout strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.progress-workout ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.progress-workout li + li {
+  margin-top: 3px;
 }
 
 @media (max-width: 900px) {

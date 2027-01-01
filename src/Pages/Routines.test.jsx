@@ -130,6 +130,39 @@ test('searches the exercise library and adds matching exercises to a routine sec
     .toBeInTheDocument();
 });
 
+test('reorders selected exercises by dragging and saves their new order', () => {
+  render(<Routines />);
+
+  fireEvent.click(screen.getByRole('tab', { name: /create routine/i }));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'client-active' } });
+  fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Strength day' } });
+  fireEvent.click(screen.getByLabelText('Monday'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Push-ups to Main routine' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Squats to Main routine' }));
+  fireEvent.change(screen.getByLabelText('Sets — Squats — Main routine'), {
+    target: { value: '5' },
+  });
+
+  const mainRoutine = screen.getByRole('group', { name: 'Main routine' });
+  const dragHandle = within(mainRoutine).getByRole('button', {
+    name: 'Move Squats up or drag to reorder',
+  });
+  const pushUpsCard = mainRoutine.querySelector('.routine-selected-exercise');
+  fireEvent.dragStart(dragHandle);
+  fireEvent.dragOver(pushUpsCard);
+  fireEvent.drop(pushUpsCard);
+
+  expect(
+    [...mainRoutine.querySelectorAll('.routine-selected-exercise-heading strong')]
+      .map((heading) => heading.textContent)
+  ).toEqual(['Squats', 'Push-ups']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save routine' }));
+  const [routine] = JSON.parse(localStorage.getItem('calisthenics-routines'));
+  expect(routine.exercises.map((exercise) => exercise.name)).toEqual(['Squats', 'Push-ups']);
+  expect(routine.exercises[0].sets).toBe('5');
+});
+
 test('searches, edits, and deletes routines', () => {
   localStorage.setItem(
     'calisthenics-routines',

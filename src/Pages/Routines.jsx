@@ -115,6 +115,7 @@ const Routines = () => {
     main: [],
     stretches: [],
   });
+  const [draggedExercise, setDraggedExercise] = useState(null);
   const [exerciseSearches, setExerciseSearches] = useState({
     warmup: '',
     main: '',
@@ -245,6 +246,36 @@ const Routines = () => {
         ),
       })
     );
+  };
+
+  const moveExercise = (section, exerciseId, offset) => {
+    setSelectedExercises((current) => {
+      const sectionExercises = current[section];
+      const fromIndex = sectionExercises.findIndex((item) => item.exerciseId === exerciseId);
+      const toIndex = fromIndex + offset;
+      if (fromIndex < 0 || toIndex < 0 || toIndex >= sectionExercises.length) return current;
+      const reordered = [...sectionExercises];
+      [reordered[fromIndex], reordered[toIndex]] = [reordered[toIndex], reordered[fromIndex]];
+      return { ...current, [section]: reordered };
+    });
+  };
+
+  const handleExerciseDrop = (sectionId, targetExerciseId) => {
+    if (!draggedExercise || draggedExercise.sectionId !== sectionId) return;
+    setSelectedExercises((current) => {
+      const sectionExercises = current[sectionId];
+      const fromIndex = sectionExercises.findIndex(
+        (item) => item.exerciseId === draggedExercise.exerciseId
+      );
+      const remaining = sectionExercises.filter(
+        (item) => item.exerciseId !== draggedExercise.exerciseId
+      );
+      const targetIndex = remaining.findIndex((item) => item.exerciseId === targetExerciseId);
+      if (fromIndex < 0 || targetIndex < 0) return current;
+      remaining.splice(targetIndex, 0, sectionExercises[fromIndex]);
+      return { ...current, [sectionId]: remaining };
+    });
+    setDraggedExercise(null);
   };
 
   const handleSubmit = (event) => {
@@ -442,26 +473,71 @@ const Routines = () => {
             </div>
             <div className="routine-selected-exercises">
               <h3>Selected exercises ({selectedExercisesInSection.length})</h3>
+              {selectedExercisesInSection.length > 1 && (
+                <p className="routine-reorder-hint">Drag exercises to reorder them, or use Move up and Move down.</p>
+              )}
               {selectedExercisesInSection.length ? (
                 <div className="routine-exercise-list">
                   {selectedExercisesInSection.map(({ selected, exercise }) => {
                     const labelSuffix = `${exercise.name} — ${section.title}`;
 
                     return (
-                      <div className="routine-exercise-option" key={exercise.id}>
+                      <div
+                        className={`routine-exercise-option routine-selected-exercise ${
+                          draggedExercise?.exerciseId === exercise.id &&
+                          draggedExercise.sectionId === section.id
+                            ? 'routine-exercise-dragging'
+                            : ''
+                        }`}
+                        key={exercise.id}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          handleExerciseDrop(section.id, exercise.id);
+                        }}
+                      >
                         <div className="routine-selected-exercise-heading">
                           <span>
                             <strong>{exercise.name}</strong>
                             <small>{exercise.video ? `Video: ${exercise.video.title}` : 'No video linked'}</small>
                           </span>
-                          <button
-                            type="button"
-                            className="attendance-actions-link"
-                            onClick={() => toggleExercise(section.id, exercise)}
-                            aria-label={`Remove ${exercise.name} from ${section.title}`}
-                          >
-                            Remove
-                          </button>
+                          <div className="routine-selected-exercise-actions">
+                            <button
+                              type="button"
+                              className="routine-reorder-button"
+                              draggable
+                              aria-label={`Move ${exercise.name} up or drag to reorder`}
+                              title="Drag to reorder, or click to move up"
+                              onClick={() => moveExercise(section.id, exercise.id, -1)}
+                              onDragStart={(event) => {
+                                event.dataTransfer?.setData('text/plain', exercise.id);
+                                if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+                                setDraggedExercise({
+                                  sectionId: section.id,
+                                  exerciseId: exercise.id,
+                                });
+                              }}
+                              onDragEnd={() => setDraggedExercise(null)}
+                            >
+                              Move up
+                            </button>
+                            <button
+                              type="button"
+                              className="routine-reorder-button"
+                              aria-label={`Move ${exercise.name} down`}
+                              onClick={() => moveExercise(section.id, exercise.id, 1)}
+                            >
+                              Move down
+                            </button>
+                            <button
+                              type="button"
+                              className="attendance-actions-link"
+                              onClick={() => toggleExercise(section.id, exercise)}
+                              aria-label={`Remove ${exercise.name} from ${section.title}`}
+                            >
+                              Remove
+                            </button>
+                          </div>
                         </div>
                         <div className="routine-exercise-plan">
                           <label>
