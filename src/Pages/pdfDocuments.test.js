@@ -64,6 +64,27 @@ test('builds a KES payment receipt with the provided client comment', async () =
   expect(doc.save).toHaveBeenCalledWith('payment-receipt-jamie-park-2026-10-20.pdf');
 });
 
+test('removes embedded line breaks from payment receipt text', async () => {
+  await downloadPaymentReceiptPdf({
+    payment: {
+      id: 'payment-multiline',
+      amount: '1000',
+      datePaid: '2026-10-20',
+      paymentMethod: 'M-Pesa',
+    },
+    clientName: 'Jamie\nPark',
+    remainingBalance: 0,
+    comment: 'Thank you,\r\nJamie.',
+  });
+
+  const doc = jsPDF.mock.instances[0];
+  const renderedText = doc.splitTextToSize.mock.calls.map(([text]) => text);
+  expect(renderedText).not.toContain('Jamie\nPark');
+  expect(renderedText).not.toContain('Thank you,\r\nJamie.');
+  expect(renderedText).toContain('Jamie Park');
+  expect(renderedText).toContain('Thank you, Jamie.');
+});
+
 test('continues a payment receipt note onto additional branded pages', async () => {
   const comment = 'A long note that needs several printed pages.';
   wrappedPdfContent.set(

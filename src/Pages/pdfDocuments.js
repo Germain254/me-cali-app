@@ -21,6 +21,9 @@ const EXERCISE_SECTIONS = [
   { id: 'stretches', title: 'Stretches' },
 ];
 
+const normalizePdfText = (value) =>
+  String(value ?? '').replace(/\r\n?|\n/g, ' ').replace(/[ \t]+/g, ' ').trim();
+
 const getLineHeight = (fontSize) => (fontSize * 25.4 * LINE_HEIGHT_FACTOR) / 72 + 0.35;
 
 const loadImage = (src) => new Promise((resolve, reject) => {
@@ -86,7 +89,7 @@ const drawInfoCards = (doc, first, second, y, height = 22, { logo, documentTitle
   doc.setFontSize(11);
   const cards = [first, second].map((item) => ({
     item,
-    lines: doc.splitTextToSize(String(item.value || 'Not recorded'), width - 8),
+    lines: doc.splitTextToSize(normalizePdfText(item.value || 'Not recorded'), width - 8),
   }));
   const cardHeight = Math.max(
     height,
@@ -133,7 +136,7 @@ const drawDetailRows = (
     doc.setFont('helvetica', isLast ? 'bold' : 'normal');
     doc.setFontSize(fontSize);
     const valueLines = doc.splitTextToSize(
-      String(row.value ?? 'Not recorded'),
+      normalizePdfText(row.value ?? 'Not recorded'),
       CONTENT_WIDTH - labelWidth - 4
     );
     const lineHeight = getLineHeight(fontSize);
@@ -177,7 +180,7 @@ const drawTextBox = (doc, title, content, y, { accent = false, logo, documentTit
   doc.setFont('helvetica', accent ? 'bold' : 'normal');
   doc.setFontSize(accent ? 10.5 : 9.5);
   const lines = doc.splitTextToSize(
-    String(content || 'Not provided'),
+    normalizePdfText(content || 'Not provided'),
     CONTENT_WIDTH - 8
   );
   const lineHeight = getLineHeight(accent ? 10.5 : 9.5);
@@ -422,7 +425,7 @@ export const downloadWeeklySchedulePdf = async ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       blocks.push({
-        lines: doc.splitTextToSize(routine.title, CONTENT_WIDTH - 8),
+        lines: doc.splitTextToSize(normalizePdfText(routine.title), CONTENT_WIDTH - 8),
         x: MARGIN + 4,
         font: 'bold',
         fontSize: 8.5,
@@ -450,7 +453,10 @@ export const downloadWeeklySchedulePdf = async ({
         doc.setFontSize(8);
         exercises.forEach((exercise) => {
           blocks.push({
-            lines: doc.splitTextToSize(getExerciseLine(exercise), CONTENT_WIDTH - 14),
+            lines: doc.splitTextToSize(
+              normalizePdfText(getExerciseLine(exercise)),
+              CONTENT_WIDTH - 14
+            ),
             x: MARGIN + 8,
             font: 'normal',
             fontSize: 8,
