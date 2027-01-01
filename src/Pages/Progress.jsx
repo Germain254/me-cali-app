@@ -64,10 +64,14 @@ const getClientProgress = (client, attendanceByClient) => {
   const exerciseCompletionRate = completedExercises.length
     ? Math.round((completedExerciseCount / completedExercises.length) * 100)
     : null;
+  const latestWorkout = recentRecords.find(
+    (record) => record.sessionProgress?.exercises?.length
+  );
 
   return {
     ...client,
     recentRecords,
+    latestWorkout,
     trackedSessions: trackableRecords.length,
     attendedCount,
     attendanceRate,
@@ -313,6 +317,7 @@ const Progress = () => {
                   <th scope="col">Exercise completion</th>
                   <th scope="col">Sessions attended</th>
                   <th scope="col">Recent sessions</th>
+                  <th scope="col">Latest workout</th>
                   <th scope="col">Progress</th>
                 </tr>
               </thead>
@@ -337,6 +342,32 @@ const Progress = () => {
                       {client.recentRecords.length
                         ? client.recentRecords.map((record) => record.status).join(', ')
                         : 'No records'}
+                    </td>
+                    <td data-label="Latest workout">
+                      {client.latestWorkout ? (
+                        <div className="progress-workout">
+                          <strong>
+                            {client.latestWorkout.sessionProgress.routineTitle || 'Workout'} · {client.latestWorkout.date}
+                          </strong>
+                          <ul>
+                            {client.latestWorkout.sessionProgress.exercises.map((exercise, index) => {
+                              const reps = exercise.reps || '';
+                              const repsLabel = /^\d+(\.\d+)?$/.test(reps) ? `${reps} reps` : reps;
+                              return (
+                                <li key={`${exercise.exerciseId || exercise.name}-${index}`}>
+                                  {exercise.name}
+                                  {exercise.sets && ` · ${exercise.sets} sets`}
+                                  {repsLabel && ` × ${repsLabel}`}
+                                  {exercise.weight && ` · ${exercise.weight} ${exercise.weightUnit || 'kg'}`}
+                                  {exercise.usesResistanceBand &&
+                                    ` · ${exercise.resistanceBandColor || 'Color not set'} resistance band`}
+                                  {` · ${exercise.completed ? 'Completed' : 'Not completed'}`}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : 'No workout logged'}
                     </td>
                     <td data-label="Progress">
                       <span className={`progress-badge ${

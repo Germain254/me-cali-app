@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import Calls from './Calls';
+import Progress from './Progress';
 
 const getTodayValues = () => {
   const date = new Date();
@@ -140,6 +141,71 @@ test('ends a call and records attendance in the Calls section', async () => {
     }),
   ]);
   expect(JSON.parse(localStorage.getItem('calisthenics-call-bookings'))[0].status).toBe('completed');
+});
+
+test('logs session-specific sets, reps, load, and band choice in client progress', () => {
+  const [routine] = JSON.parse(localStorage.getItem('calisthenics-routines'));
+  routine.exercises[0] = {
+    ...routine.exercises[0],
+    weight: '10',
+    weightUnit: 'kg',
+    usesResistanceBand: true,
+    resistanceBandColor: 'Blue',
+  };
+  localStorage.setItem('calisthenics-routines', JSON.stringify([routine]));
+  localStorage.setItem('calisthenics-call-bookings', JSON.stringify([
+    {
+      id: 'booking-1',
+      clientId: 'client-1',
+      clientName: 'Jamie Park',
+      date: getTodayValues().dateValue,
+      time: '14:30',
+      notes: '',
+      status: 'booked',
+    },
+  ]));
+  const { unmount } = render(<Calls />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+  expect(screen.getByText(/Routine: 3 sets × 10 reps · 10 kg · Blue resistance band/))
+    .toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Sets performed — Push-ups'), {
+    target: { value: '4' },
+  });
+  fireEvent.change(screen.getByLabelText('Reps performed — Push-ups'), {
+    target: { value: '8' },
+  });
+  fireEvent.change(screen.getByLabelText('Weight used — Push-ups'), {
+    target: { value: '20' },
+  });
+  fireEvent.change(screen.getByLabelText('Weight unit used — Push-ups'), {
+    target: { value: 'lb' },
+  });
+  fireEvent.change(screen.getByLabelText('Resistance band used — Push-ups'), {
+    target: { value: 'Red' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mark Push-ups complete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'End call & log attendance' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save attendance & finish call' }));
+
+  const attendance = JSON.parse(localStorage.getItem('calisthenics-attendance-records'));
+  expect(attendance[0].sessionProgress.exercises[0]).toMatchObject({
+    name: 'Push-ups',
+    completed: true,
+    sets: '4',
+    reps: '8',
+    weight: '20',
+    weightUnit: 'lb',
+    usesResistanceBand: true,
+    resistanceBandColor: 'Red',
+  });
+
+  unmount();
+  render(<Progress />);
+  const workoutRow = within(screen.getByRole('table')).getByText('Jamie Park').closest('tr');
+  expect(within(workoutRow).getByText(
+    /Push-ups · 4 sets × 8 reps · 20 lb · Red resistance band · Completed/
+  )).toBeInTheDocument();
 });
 
 test('keeps past calls awaiting attendance visible until they are logged', () => {
