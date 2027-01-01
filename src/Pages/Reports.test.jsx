@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import Reports from './Reports';
 import { downloadProgressReportPdf } from './pdfDocuments';
 
@@ -121,6 +121,62 @@ test('aggregates legacy and client-linked payments without mixing client balance
   const report = screen.getByLabelText('Editable report content').value;
   expect(report).toContain('Jamie Park | Part-paid | Fee: 100 | Paid: 50 | Balance: 50');
   expect(report).toContain('Alex Kim | Part-paid | Fee: 80 | Paid: 20 | Balance: 60');
+});
+
+test('excludes inactive clients from activity report options and generated reports', () => {
+  const today = localDateValue(new Date());
+  const currentMonth = today.slice(0, 7);
+  const clients = JSON.parse(localStorage.getItem('calisthenics-client-records'));
+  clients.push({
+    id: 'client-inactive',
+    name: 'Morgan Reed',
+    monthlyFee: '60',
+    status: 'Inactive',
+  });
+  localStorage.setItem('calisthenics-client-records', JSON.stringify(clients));
+
+  const payments = JSON.parse(localStorage.getItem('calisthenics-payment-records'));
+  payments.push({
+    id: 'payment-inactive',
+    clientId: 'client-inactive',
+    clientName: 'Morgan Reed',
+    amount: '60',
+    datePaid: `${currentMonth}-12`,
+  });
+  localStorage.setItem('calisthenics-payment-records', JSON.stringify(payments));
+
+  const attendance = JSON.parse(localStorage.getItem('calisthenics-attendance-records'));
+  attendance.push({
+    id: 'attendance-inactive',
+    clientName: 'Morgan Reed',
+    date: today,
+    status: 'Present',
+  });
+  localStorage.setItem('calisthenics-attendance-records', JSON.stringify(attendance));
+
+  render(<Reports />);
+
+  const clientSelect = screen.getByLabelText('Client');
+  expect(within(clientSelect).queryByRole('option', { name: 'Morgan Reed' }))
+    .not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Billing month'), {
+    target: { value: currentMonth },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+  expect(screen.getByLabelText('Editable report content').value).not.toContain('Morgan Reed');
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'clients' } });
+  expect(within(clientSelect).queryByRole('option', { name: 'Morgan Reed' }))
+    .not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+  expect(screen.getByLabelText('Editable report content').value).not.toContain('Morgan Reed');
+
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'progress' } });
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: today } });
+  fireEvent.change(screen.getByLabelText('End date'), { target: { value: today } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+  expect(screen.getByLabelText('Editable report content').value).not.toContain('Morgan Reed');
 });
 
 test('generates a progress report for the chosen date range and client', () => {

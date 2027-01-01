@@ -115,12 +115,13 @@ const generateReport = ({
   skillsAndMovementQuality,
   recommendations,
 }, data) => {
+  const reportClients = data.clients.filter((client) => (client.status || 'Active') === 'Active');
   const clientFilter = clientId === 'all'
     ? () => true
     : (client) => client.id === clientId;
-  const clients = data.clients.filter(clientFilter).sort((a, b) => a.name.localeCompare(b.name));
+  const clients = reportClients.filter(clientFilter).sort((a, b) => a.name.localeCompare(b.name));
   const selectedClient = clientId === 'all'
-    ? 'All clients'
+    ? 'All active clients'
     : clients[0]?.name || 'Selected client';
   const generatedOn = new Date().toLocaleDateString(undefined, {
     year: 'numeric',
@@ -140,15 +141,15 @@ const generateReport = ({
       year: 'numeric',
       month: 'long',
     });
+    const clientIds = new Set(clients.map((client) => client.id));
+    const clientNames = new Set(clients.map((client) => client.name.toLocaleLowerCase()));
     const monthPayments = data.payments
-      .filter((payment) =>
-        payment.datePaid.slice(0, 7) === month && (
-          clientId === 'all' ||
-          payment.clientId === clientId ||
-          (!payment.clientId &&
-            payment.clientName.toLocaleLowerCase() === clients[0]?.name.toLocaleLowerCase())
-        )
-      )
+      .filter((payment) => {
+        const matchesClient = payment.clientId
+          ? clientIds.has(payment.clientId)
+          : clientNames.has(payment.clientName.toLocaleLowerCase());
+        return payment.datePaid.slice(0, 7) === month && matchesClient;
+      })
       .sort((a, b) => a.datePaid.localeCompare(b.datePaid));
     const activeClients = clients.filter((client) => (client.status || 'Active') === 'Active');
     const paymentsByClient = new Map();
@@ -321,7 +322,9 @@ const generateReport = ({
     const records = data.attendance
       .filter((record) =>
         isInPeriod(record.date, startDate, endDate) &&
-        (clientId === 'all' || clients[0]?.name.toLocaleLowerCase() === record.clientName.toLocaleLowerCase())
+        clients.some((client) =>
+          client.name.toLocaleLowerCase() === record.clientName.toLocaleLowerCase()
+        )
       )
       .sort((a, b) => a.date.localeCompare(b.date) || a.clientName.localeCompare(b.clientName));
     const attendanceCounts = new Map(
@@ -351,8 +354,7 @@ const generateReport = ({
     }
   } else {
     lines.push(
-      `Active clients: ${clients.filter((client) => (client.status || 'Active') === 'Active').length}`,
-      `Inactive clients: ${clients.filter((client) => client.status === 'Inactive').length}`,
+      `Active clients: ${clients.length}`,
       '',
       'CLIENT DETAILS'
     );
@@ -389,7 +391,10 @@ const Reports = () => {
   const [pdfRequest, setPdfRequest] = useState(null);
 
   const sortedClients = useMemo(
-    () => reportData.clients.slice().sort((a, b) => a.name.localeCompare(b.name)),
+    () => reportData.clients
+      .filter((client) => (client.status || 'Active') === 'Active')
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name)),
     [reportData.clients]
   );
   const needsDateRange = reportType === 'progress' || reportType === 'attendance';
@@ -429,7 +434,9 @@ const Reports = () => {
   };
 
   const handleProgressPdf = () => {
-    const client = reportData.clients.find((item) => item.id === clientId);
+    const client = reportData.clients.find((item) =>
+      item.id === clientId && (item.status || 'Active') === 'Active'
+    );
     if (!client) {
       setFormError('Choose one client before downloading a client progress PDF.');
       return;
