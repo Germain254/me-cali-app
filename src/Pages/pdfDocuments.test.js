@@ -23,6 +23,7 @@ beforeEach(() => {
       setPage: jest.fn(),
       setFont: jest.fn(),
       setFontSize: jest.fn(),
+      setLineHeightFactor: jest.fn(),
       setTextColor: jest.fn(),
       setFillColor: jest.fn(),
       setDrawColor: jest.fn(),
