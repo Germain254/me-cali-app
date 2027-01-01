@@ -92,6 +92,37 @@ test('generates an editable payment report for a selected month and prints the e
   printSpy.mockRestore();
 });
 
+test('aggregates legacy and client-linked payments without mixing client balances', () => {
+  const currentMonth = localDateValue(new Date()).slice(0, 7);
+  const payments = JSON.parse(localStorage.getItem('calisthenics-payment-records'));
+  payments.push(
+    {
+      id: 'payment-legacy',
+      clientName: 'Jamie Park',
+      amount: '10',
+      datePaid: `${currentMonth}-12`,
+    },
+    {
+      id: 'payment-alex',
+      clientId: 'client-2',
+      clientName: 'Alex Kim',
+      amount: '20',
+      datePaid: `${currentMonth}-13`,
+    }
+  );
+  localStorage.setItem('calisthenics-payment-records', JSON.stringify(payments));
+  render(<Reports />);
+
+  fireEvent.change(screen.getByLabelText('Billing month'), {
+    target: { value: currentMonth },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+
+  const report = screen.getByLabelText('Editable report content').value;
+  expect(report).toContain('Jamie Park | Part-paid | Fee: 100 | Paid: 50 | Balance: 50');
+  expect(report).toContain('Alex Kim | Part-paid | Fee: 80 | Paid: 20 | Balance: 60');
+});
+
 test('generates a progress report for the chosen date range and client', () => {
   render(<Reports />);
 

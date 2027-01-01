@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../Components/Icon';
 import ClientPdfDialog from '../Components/ClientPdfDialog';
 import { saveAppData } from './localData';
-import { downloadPaymentReceiptPdf } from './pdfDocuments';
 
 const STORAGE_KEY = 'calisthenics-payment-records';
 const CLIENT_STORAGE_KEY = 'calisthenics-client-records';
@@ -581,7 +580,10 @@ const Payments = () => {
           documentName="payment receipt"
           initialComment="Thank you for training with Aspect Calisthenics."
           onCancel={() => setPdfRequest(null)}
-          onDownload={(comment) => downloadPaymentReceiptPdf({ ...pdfRequest, comment })}
+          onDownload={async (comment) => {
+            const { downloadPaymentReceiptPdf } = await import('./pdfDocuments');
+            return downloadPaymentReceiptPdf({ ...pdfRequest, comment });
+          }}
         />
       )}
     </main>

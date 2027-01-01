@@ -1,17 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import Icon from './Icon';
-import Clients from '../Pages/Clients';
-import Payments from '../Pages/Payments';
-import Vlibrary from '../Pages/Vlibrary';
-import Attendance from '../Pages/Attendance';
-import Progress from '../Pages/Progress';
-import Routines from '../Pages/Routines';
-import Reports from '../Pages/Reports';
-import Settings from '../Pages/Settings';
-import Calls from '../Pages/Calls';
-import CallBookings from '../Pages/CallBookings';
 import {
   clearLocalDataSession,
   isLocalDataSession,
@@ -28,6 +18,17 @@ import {
   getCallReminders,
   isValidCallBooking,
 } from '../Pages/callBookingUtils';
+
+const Clients = lazy(() => import('../Pages/Clients'));
+const Payments = lazy(() => import('../Pages/Payments'));
+const Vlibrary = lazy(() => import('../Pages/Vlibrary'));
+const Attendance = lazy(() => import('../Pages/Attendance'));
+const Progress = lazy(() => import('../Pages/Progress'));
+const Routines = lazy(() => import('../Pages/Routines'));
+const Reports = lazy(() => import('../Pages/Reports'));
+const Settings = lazy(() => import('../Pages/Settings'));
+const Calls = lazy(() => import('../Pages/Calls'));
+const CallBookings = lazy(() => import('../Pages/CallBookings'));
 
 const STORAGE_KEYS = {
   clients: 'calisthenics-client-records',
@@ -736,7 +737,15 @@ const Dashboard = () => {
       </aside>
 
       <div id="Info-block">
-        {renderContent()}
+        <Suspense
+          fallback={(
+            <p className="attendance-alert" role="status" aria-live="polite">
+              Loading section…
+            </p>
+          )}
+        >
+          {renderContent()}
+        </Suspense>
       </div>
     </div>
   );
